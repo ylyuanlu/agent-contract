@@ -3,7 +3,8 @@
 > 本文件是**实施路线**，不是判据。判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。
 > 本文件不含任何具体项目内容——连示例都不带项目名。
 >
-> 命令里的 `$AC` 指框架本体 `agent-contract` 的绝对路径，用法见 [README.md](README.md)。
+> 命令一律用 `agentc`（安装方式见 [README.md](README.md)）；未安装时用
+> `python3 <框架路径>/cli.py <子命令>` 等价替代。
 
 ## 已经做完的：框架自身
 
@@ -30,13 +31,13 @@
 **目标不是"框架完整"，而是产生第一组真实的失败与成功信号。** 没有这组信号，
 后面所有"该不该提升进契约层"的判断都是猜的。
 
-1. 在项目里生成项目层：`python3 $AC/cli.py init .agent-contract`
+1. 在项目里生成项目层：`agentc init .agent-contract`
 2. 填 `.agent-contract/project.json` 的 `root` 与 `adapters`，指向真实代码区
 3. 写 3–5 条**真约束**（不是示例）：
    - 每条都要有 `failure_mode`（写现象，不写"不规范"）
    - 每条都要有 `retirement_signal`（写可观察的事实，不写愿望）
    - 能机械检查的，写成 `checks/` 插件，让 `enforcer` 指向它
-4. 登记 2 条验证命令（测试 + lint）与受保护路径，跑一次 `$AC/cli.py protect` 记基线
+4. 登记 2 条验证命令（测试 + lint）与受保护路径，跑一次 `agentc protect` 记基线
 5. 跑一个中等复杂度的真实任务，观察三件事：
    - agent 是否在需要时加载到了正确的 `knowledge/` 条目
    - 投影后的加载点是否让它**实际遵守**了约束

@@ -7,14 +7,143 @@
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
 > 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)。
 
-**下文命令里的 `$AC` 是框架本体的路径**，按你自己的位置改：
+**下文命令一律写作 `agentc <子命令>`**——装好之后它在 PATH 上。
+没装的话，用 `python3 <框架路径>/cli.py <子命令>`，两者等价。
+
+## 安装
+
+框架是外部工具，**不 clone 进项目**。装成系统命令，之后所有项目都用同一个 `agentc`。
+
+**第一步必须先拿到仓库**——`install.sh` 和 `agentc` 都在仓库里，
+没有仓库就没有可执行的安装脚本，这一步绕不开：
 
 ```bash
-export AC=~/Workspace/agent-contract     # 框架放在哪
+git clone <agent-contract 仓> ~/dev/agent-contract
+cd ~/dev/agent-contract && ./install.sh
 ```
 
-所有命令都写成 `python3 $AC/cli.py <子命令>`。框架是外部工具，**不 clone 进项目**。
-（正文里提到 `cli.py project` 这类，是命令名，不是完整调用。）
+它做四件事：检查 python3 ≥ 3.8、把当前这份代码快照到 `~/.agent-contract/versions/<版本>/`、
+把 `shell/agentc` 拷成 `~/.agent-contract/bin/agentc`、往 `~/.zshrc` 里幂等追加一行 PATH。
+
+`agentc` 就是这样被造出来的：**它此前不存在**。装好之后才有 `agentc install`
+去装更多版本。
+
+新开终端后验证：
+
+```bash
+agentc doctor        # 检查安装状态与当前项目会选哪个版本
+agentc ls            # 已安装版本
+```
+
+### 日常只有四个命令
+
+仓库地址在首次安装时就记住了，**不用再敲地址**：
+
+```bash
+agentc ls-remote        # 看有哪些版本可装
+agentc install 2.8.0    # 装某个版本
+agentc install          # 装最新
+agentc use 2.8.0        # 切换全局默认
+agentc ls               # 已装了什么
+```
+
+版本号写 `2.8.0` 或 `v2.8.0` 都行，内部会把两种 tag 命名都试一遍。
+
+仓库地址换了或想改，一句话：
+
+```bash
+agentc remote set <新地址>
+agentc remote           # 看当前记的是哪个
+```
+
+### 版本是什么
+
+**版本 = 仓库某个 tag 的代码快照。** `versions/2.8.0/` 里就是 `git checkout v2.8.0`
+之后的那份文件，604 KB 左右，与别的版本完全独立。
+
+为什么是副本而不是"一份仓库切 tag"：切 tag 会让两个终端、或 agent 的并行检查
+互相踢——A 项目要 2.8.0、B 项目要 3.0.0，谁后切谁生效，跑到一半的检查会读到
+半新半旧的代码。副本换来的是"版本目录只读、并发安全"，代价只是几百 KB。
+
+### 版本怎么选
+
+`agentc` 不是指向某一版的软链，它按项目声明调度版本：
+
+| 顺序 | 来源 |
+|---|---|
+| 1 | `AC_CONTRACT_VERSION` 环境变量（CI 用） |
+| 2 | 从当前目录向上找到 `.agent-contract/project.json` 的 `contract_version` |
+| 3 | `~/.agent-contract/current`（全局默认） |
+
+**第 2 步命中的版本没装，直接失败**，并提示装哪个：
+
+```
+ERROR: 本项目声明 contract_version 2.1.0，但该版本未安装。
+       安装：agentc install 2.1.0
+       已安装：2.0.0
+```
+
+不回退到 `current`。跨版本的事实格式可能不同，静默用错版本会产出一批
+"看着正常、实际错误"的 facts——这跟门禁对缺字段拒收是同一个原则。
+
+### 装历史版本
+
+先看有哪些，再给版本号，就这两步：
+
+```bash
+agentc ls-remote        # 列出可安装版本
+
+agentc install 2.8.0    # 装历史版本
+agentc install          # 装最新
+```
+
+各版本并存，`agentc use` 切全局默认，项目里则由 `contract_version` 自动选。
+
+开发框架本身时，装当前工作区：
+
+```bash
+cd ~/dev/agent-contract && agentc install --local
+```
+
+**tag 与代码里的 `CONTRACT_VERSION` 必须一致**，否则拒绝安装：
+
+```
+ERROR: tag v9.9.9 与代码里的 CONTRACT_VERSION 3.0.0 不一致，拒绝安装
+```
+
+这条不是刁难。`versions/2.8.0` 这个名字的全部意义就是"这份代码的行为就是 2.8.0"；
+tag 和代码对不上时，这个对应关系就断了，装进去等于给版本号撒谎。
+
+### 升级与回滚
+
+```bash
+cd ~/dev/agent-contract && git pull     # 拿到新版
+agentc install                          # 装成新版本目录
+agentc use 2.1.0                        # 切全局默认
+# 逐项目：改 project.json 的 contract_version，再 agentc check 看迁移告警
+agentc use 2.0.0                        # 出问题回滚，旧版本还在
+```
+
+旧版本不自动删——升级不是单向门。
+
+### 在 CI 里
+
+CI 必须**显式指定版本**，不能用 `current`，否则同一份代码在不同机器上结果不同：
+
+```bash
+V=$(sed -n 's/.*"contract_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+      .agent-contract/project.json | head -n1)
+AC_CONTRACT_VERSION=$V agentc install --version "$V" --no-path
+AC_CONTRACT_VERSION=$V agentc check
+```
+
+### 为什么不用 submodule / pip
+
+- **submodule 进项目**：违反 CHARTER §6"契约层不得进入项目"，且几十个项目各带一份副本必然版本分叉。
+- **pip / pipx**：包管理器是全局单版本，做不到"按项目 `contract_version` 自动选版本"；
+  还会给一个零构建步骤、零第三方依赖的仓引入 wheel 打包链。
+- **软链式安装**：`cli.py` 早期用 `abspath` 解析自身，软链会把它算到软链所在目录而找不到
+  `check/`。现已改 `realpath`，并有 `INST-02` 用例锁住。
 
 ---
 
@@ -44,7 +173,7 @@ export AC=~/Workspace/agent-contract     # 框架放在哪
 ```
 
 **只有 `.agent-contract/` 进你的仓库。** 它可以整体搬走，框架不知道也不关心它在哪。
-框架本体在别处，通过 `$AC/cli.py` 命令调用。
+框架本体装在别处，通过 `agentc` 命令调用。
 
 ### 五类目录，五种性质
 
@@ -121,7 +250,7 @@ export AC=~/Workspace/agent-contract     # 框架放在哪
 
 ```bash
 cd /path/to/your-project
-python3 $AC/cli.py init .agent-contract
+agentc init .agent-contract
 ```
 
 得到 `.agent-contract/` 骨架。框架本体不进来。
@@ -200,8 +329,8 @@ def run(ctx, options):
 ### 5. 抽取事实，投影到加载点
 
 ```bash
-python3 $AC/cli.py extract   # 事实：脚本从源码算
-python3 $AC/cli.py project   # 投影：真源 → agent 加载点
+agentc extract   # 事实：脚本从源码算
+agentc project   # 投影：真源 → agent 加载点
 ```
 
 `extract` 产出 `facts/backend-routes.json`——**路由是算出来的，不是文档里手写的**：
@@ -230,7 +359,7 @@ python3 $AC/cli.py project   # 投影：真源 → agent 加载点
 ### 6. 跑门禁
 
 ```bash
-python3 $AC/cli.py check
+agentc check
 ```
 
 ```
@@ -310,8 +439,8 @@ FAIL  [projection] trae：加载点与真源不一致 1 处（运行 cli.py proj
 正确做法：
 
 ```bash
-python3 $AC/cli.py extract    # 先显式更新事实
-python3 $AC/cli.py check      # 再校验
+agentc extract    # 先显式更新事实
+agentc check      # 再校验
 git add .agent-contract/facts # 和源码一起提交
 ```
 
@@ -322,8 +451,8 @@ git add .agent-contract/facts # 和源码一起提交
 **改业务代码：**
 
 ```bash
-python3 $AC/cli.py extract     # 事实跟着代码更新
-python3 $AC/cli.py check       # 门禁
+agentc extract     # 事实跟着代码更新
+agentc check       # 门禁
 ```
 
 投影不用重跑——`rules/` 没变，加载点就不会变。
@@ -331,8 +460,8 @@ python3 $AC/cli.py check       # 门禁
 **改约束或知识：**
 
 ```bash
-python3 $AC/cli.py project     # 真源变了，必须重投影
-python3 $AC/cli.py check       # 门禁
+agentc project     # 真源变了，必须重投影
+agentc check       # 门禁
 ```
 
 **加一条新约束：**
@@ -340,8 +469,8 @@ python3 $AC/cli.py check       # 门禁
 ```bash
 # 写 .agent-contract/rules/xxx.md
 # 在 project.json 的 checks 登记插件（如果这条约束要有物理执行）
-python3 $AC/cli.py project
-python3 $AC/cli.py check
+agentc project
+agentc check
 ```
 
 ### 交给 agent 跑
@@ -514,11 +643,11 @@ def extract(ctx):
 事实按种类查，不整份读进上下文：
 
 ```bash
-python3 $AC/cli.py query kinds                    # 有哪些事实种类
-python3 $AC/cli.py query items <kind> [scope]     # 某类事实的全部条目
-python3 $AC/cli.py query find <kind> <片段>       # 在某类事实里找
-python3 $AC/cli.py query grep <关键词>            # 全文检索事实层
-python3 $AC/cli.py query mismatch                 # 两组事实的不一致清单
+agentc query kinds                    # 有哪些事实种类
+agentc query items <kind> [scope]     # 某类事实的全部条目
+agentc query find <kind> <片段>       # 在某类事实里找
+agentc query grep <关键词>            # 全文检索事实层
+agentc query mismatch                 # 两组事实的不一致清单
 ```
 
 ## 沉淀格式
@@ -533,12 +662,14 @@ python3 $AC/cli.py query mismatch                 # 两组事实的不一致清�
 框架自身的回归用例在 `eval/`：
 
 ```bash
-python3 eval/run.py           # 跑全部用例
-python3 eval/run.py --list    # 列出用例
+python3 eval/run.py             # 判据用例（快速）
+python3 eval/run.py --list      # 列出用例
+python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，较慢）
 ```
 
-每个用例造一个最小项目层，触发一个机制，然后断言结果——断言基于**结构化校验报告**
-（`ledger/check-report.json`），不匹配终端文本。
+`run.py` 的每个用例造一个最小项目层，触发一个机制，然后断言结果——断言基于
+**结构化校验报告**（`ledger/check-report.json`），不匹配终端文本。
+`install_cases.py` 测的是"装起来之后能不能用"：版本解析、未装版本硬失败、重复安装幂等。
 
 改了判据或加了检查模块，必须有对应用例。见 [eval/cases/README.md](eval/cases/README.md)。
 

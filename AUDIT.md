@@ -18,7 +18,7 @@
 ### 1. 出清单
 
 ```bash
-python3 $AC/cli.py audit
+agentc audit
 ```
 
 输出五类：
@@ -36,7 +36,7 @@ python3 $AC/cli.py audit
 退役前记下当前的阻断数与警告数：
 
 ```bash
-python3 $AC/cli.py check --quiet | tail -1
+agentc check --quiet | tail -1
 ```
 
 ### 3. 逐条判定
@@ -55,8 +55,8 @@ python3 $AC/cli.py check --quiet | tail -1
 "这条删了会不会变差"不要靠想，跑一遍：
 
 ```bash
-python3 $AC/cli.py retest API-03         # 摘掉这条 → 跑 check → 自动恢复
-python3 $AC/cli.py retest API-03 --keep  # 确认无退化后保留删除（并重新投影）
+agentc retest API-03         # 摘掉这条 → 跑 check → 自动恢复
+agentc retest API-03 --keep  # 确认无退化后保留删除（并重新投影）
 ```
 
 输出三行：删除前的阻断/警告数、删除后的阻断/警告数、判定。
@@ -92,7 +92,7 @@ python3 $AC/cli.py retest API-03 --keep  # 确认无退化后保留删除（并�
 
 ```
 删除规则块（或整个文件）
-  → python3 $AC/cli.py check
+  → agentc check
   → 阻断数不得上升
   → 若上升，说明删错了：恢复，补充 failure_mode
 ```
@@ -103,7 +103,7 @@ python3 $AC/cli.py retest API-03 --keep  # 确认无退化后保留删除（并�
 
 - 若删掉的是某条约束的唯一内容，整个文件一并删除
 - 若删掉的是 `knowledge/` 条目，检查是否有其它条目引用它
-- 重新 `python3 $AC/cli.py project`，让加载点同步
+- 重新 `agentc project`，让加载点同步
 
 ## 常见错误
 
