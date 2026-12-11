@@ -105,8 +105,14 @@ def _discover_modules(ctx):
     """按配置发现模块。
 
     配置项：
-        module_roots      [ {"dir": "acm-modules", "include_prefix": "acm-module-",
-                              "strip_prefixes": ["acm-module-", "wsd-"]}, ... ]
+        module_roots  模块根列表，每项：
+            dir              模块所在目录（相对代码区根）
+            include_prefix   只收以此开头的目录（省略则全收）
+            strip_prefixes   从目录名中去掉的前缀，用于得到干净的模块名
+
+        示例（目录名带统一前缀的项目）：
+            [ { "dir": "modules", "include_prefix": "biz-module-",
+                "strip_prefixes": ["biz-module-"] } ]
     """
     out = []
     for spec in ctx.opt("module_roots", []):
