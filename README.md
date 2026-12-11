@@ -18,7 +18,7 @@
 没有仓库就没有可执行的安装脚本，这一步绕不开：
 
 ```bash
-git clone <agent-contract 仓> ~/dev/agent-contract
+git clone git@github.com:ylyuanlu/agent-contract.git ~/dev/agent-contract
 cd ~/dev/agent-contract && ./install.sh
 ```
 
