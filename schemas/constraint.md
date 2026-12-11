@@ -39,7 +39,7 @@
 
 ## 写法要求
 
-- `failure_mode` 必须能被验证。写"会导致错误"不算，写"跨租户读到他人数据"才算。
+- `failure_mode` 必须能被验证。写"会导致错误"不算，写"同一接口返回了其它用户的数据"才算。
 - `retirement_signal` 必须是**可观察的事实**，不是愿望。写"以后不需要"不算，写"基类支持声明式过滤后"才算。
 - 一条约束只表达一个主张。`statement` 里出现"并且"通常意味着该拆。
 - 约束不是事实。凡是能从源码直接算出来的（字段列表、路由清单），属于 `facts/`，不属于 `rules/`。
@@ -58,7 +58,7 @@ failure_mode:        客户端统一取包装体内的 status 判定成功，裸
 enforcer:           custom_sql（警告）
 escalation:         流式导出等无法包装的场景，在方法上标注例外注解并在此处登记
 retirement_signal:  客户端改为按 HTTP 状态码判定成功
-evidence:           YourController#page
+evidence:           YourHandler#list
 provenance:         2025-11 联调问题复盘
 ```
 

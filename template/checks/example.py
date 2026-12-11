@@ -44,6 +44,9 @@ def run(ctx, options):
     pattern = options.get("pattern", "TODO")
     roots = options.get("roots") or ["."]
     rx = re.compile(pattern)
+    # 项目层自己（约束、台账、插件配置）不是被检查的代码，跳过去——
+    # 否则本插件会在自己的 options 里找到 pattern，报出一堆假命中。
+    config_dir = os.path.abspath(ctx["config_dir"])
 
     hits = []
     for rel_root in roots:
@@ -51,6 +54,10 @@ def run(ctx, options):
         if not os.path.isdir(base):
             continue
         for dirpath, dirnames, filenames in os.walk(base):
+            here = os.path.abspath(dirpath)
+            if here == config_dir or here.startswith(config_dir + os.sep):
+                dirnames[:] = []
+                continue
             dirnames[:] = [d for d in dirnames
                            if d not in (".git", "node_modules", "__pycache__", "target")]
             for fn in sorted(filenames):

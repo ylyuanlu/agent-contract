@@ -79,7 +79,7 @@ def _compare(ctx, rep, cfg):
     left_items = _items(ctx["facts"], left_spec)
     right_items = _items(ctx["facts"], right_spec)
     if not left_items or not right_items:
-        rep.warning("[contract] %s 缺少 %s 或 %s 事实，跳过"
+        rep.skipped("[contract] %s 缺少 %s 或 %s 事实，跳过"
                     % (name, left_spec.get("kind"), right_spec.get("kind")))
         return None
 

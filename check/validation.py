@@ -8,7 +8,7 @@
 
 配置（项目层 project.json）：
     validation:
-      evidence_dir: "evidence"        # 相对配置文件目录，证据落这里
+      evidence_dir: "ledger/evidence"  # 相对配置文件目录，证据落这里
       timeout: 600                    # 单条命令超时秒数
       commands:
         - { name: "unit-test", run: "make test", cwd: ".", expect_exit: 0 }

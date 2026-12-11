@@ -44,7 +44,7 @@ def _extract_api_literals(ctx):
     """抽取接口调用字面量。
 
     配置项：
-        api_dir      接口定义目录，默认 "api"
+        api_dir      接口定义目录，默认 "api"（按你的项目结构填）
         api_prefix   接口前缀，默认 "api/"
         skip_files   跳过的文件名（如纯封装文件）
     """
@@ -84,15 +84,15 @@ def _extract_stack(ctx):
     """抽取技术栈实测值。
 
     配置项：
-        deps_of_interest   ["next", "react", "antd", ...]
-        capability_probes  { "has_rc_field_form": {"type":"dir","path":"node_modules/rc-field-form"},
-                             "has_eslint": {...} }
+        deps_of_interest   ["next", "react", ...]   要记录的依赖
+        capability_probes  { "has_eslint": {"type":"dir","path":"node_modules/eslint"} }
+                           某目录/文件是否存在，代表某项能力是否可用
         ts_exts            默认 (".ts", ".tsx")
         skip_dirs          统计文件数时跳过的目录
         http_wrapper       请求封装文件相对路径
-        success_field      响应中判定成功的字段名候选，如 ["status", "code"]
-        baseurl_sources    [ {"file": "api/config.js", "needle": "global.serverURL",
-                              "describe": "static/sys.config.js -> global.serverURL"} ]
+        success_field      响应中判定成功的字段名候选，如 ["code"]
+        baseurl_sources    [ {"file": "<配置文件>", "needle": "<变量名>",
+                              "describe": "<这个变量从哪来>"} ]
     """
     pkg = _read_pkg(ctx)
     items = []
@@ -157,9 +157,9 @@ def _extract_tree(ctx):
     """抽取页面模块目录结构。
 
     配置项：
-        page_dir       页面根目录，默认 "pages/modules"
+        page_dir       页面根目录，默认 "pages"（App Router 项目填 "app"）
     """
-    page_dir = ctx.opt("page_dir", "pages/modules")
+    page_dir = ctx.opt("page_dir", "pages")
     d = ctx.scope_path(page_dir)
     if not os.path.isdir(d):
         ctx.warn("页面目录不存在: %s" % page_dir)

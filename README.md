@@ -14,10 +14,10 @@ python3 ~/Workspace/agent-contract/cli.py init .agent-contract
 
 # 2. 填 .agent-contract/project.json：adapters 指向真实代码区，checks 登记你的检查插件
 
-# 3. 抽取事实 → 校验 → 投影到加载点
+# 3. 抽取事实 → 投影到加载点 → 校验
 python3 cli.py extract
-python3 cli.py check
 python3 cli.py project
+python3 cli.py check
 ```
 
 **`root` 指向项目根**，相对配置文件所在目录。项目层放在 `.agent-contract/` 下时填 `..`，
@@ -74,23 +74,23 @@ agent 读不到。
 门禁会校验这个指向是真的：
 
 ```markdown
-## CRUD-03 新增列表查询不得直接改写 Mapper
+## ARCH-03 控制器不得直接访问数据访问层
 
-statement:          列表查询使用 Service 层封装，不新增自定义 SQL
-failure_mode:       绕过租户过滤，跨租户泄漏数据
-enforcer:           custom_sql（阻断）
-retirement_signal:  框架升级到支持声明式租户过滤后，本约束转为知识
+statement:          控制器只调服务层，不直接访问数据访问层
+failure_mode:       绕过服务层校验，写入未经校验的数据
+enforcer:           layer_guard（阻断）
+retirement_signal:  持久层支持在调用点声明校验后，本约束转为知识
 ```
 
 插件放在项目层 `checks/` 下，在 `project.json` 的 `checks` 数组登记：
 
 ```python
-NAME = "custom_sql"
-ENFORCES = ["CRUD-03"]           # 本插件负责执行哪些约束
+NAME = "layer_guard"
+ENFORCES = ["ARCH-03"]           # 本插件负责执行哪些约束
 
 def run(ctx, options):
     """返回 [(level, message)] 或 [(level, message, constraint_id)]。"""
-    return [("fail", "发现自定义 SQL", "CRUD-03")]
+    return [("fail", "控制器直接访问了数据访问层", "ARCH-03")]
 ```
 
 门禁会阻断三种情况：约束的 `enforcer` 指向未登记的插件、插件没在 `ENFORCES` 声明这条约束、
@@ -200,6 +200,6 @@ python3 eval/run.py --list    # 列出用例
 
 写抽取器时踩过，别重犯：
 
-1. **解析前必须去注释。** 否则会把注释掉的代码抽成事实（实测 223 条假路由）。
+1. **解析前必须去注释。** 否则会把注释掉的代码抽成事实（一次抽出过上百条假条目）。
 2. **契约比对必须归一化路径。** 不补前导斜杠会让所有调用被静默跳过，
    然后误报"完全一致"。

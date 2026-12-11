@@ -111,8 +111,8 @@ def _discover_modules(ctx):
             strip_prefixes   从目录名中去掉的前缀，用于得到干净的模块名
 
         示例（目录名带统一前缀的项目）：
-            [ { "dir": "modules", "include_prefix": "biz-module-",
-                "strip_prefixes": ["biz-module-"] } ]
+            [ { "dir": "modules", "include_prefix": "<你的前缀>-",
+                "strip_prefixes": ["<你的前缀>-"] } ]
     """
     out = []
     for spec in ctx.opt("module_roots", []):
@@ -188,14 +188,20 @@ def _extract_routes(ctx, modules):
     return routes
 
 
-def _route_stats(routes):
+def _route_stats(routes, verb_tails=()):
+    """路由的统计特征。
+
+    verb_tails 由配置给出：路径末段是这些词时，记一笔"用动词当路径尾"。
+    它属于项目自己的接口命名惯例，不是技术栈常识，所以不内置任何取值。
+    """
     by_method = Counter(r["method"] for r in routes)
     by_module = Counter(r["module"] for r in routes)
+    verbs = set(verb_tails or ())
     verb_tail = 0
     param_tail = 0
     for r in routes:
         last = r["path"].rstrip("/").split("/")[-1]
-        if last in ("add", "update", "delete", "list", "info", "tree"):
+        if last in verbs:
             verb_tail += 1
         elif last.startswith("{") or last == "":
             param_tail += 1
@@ -227,7 +233,7 @@ def _extract_classes(ctx):
         info["extends"] = re.findall(r"extends\s+([\w.]+)", src)
         info["columns"] = re.findall(r'@Column\(\s*name\s*=\s*"([^"]+)"\s*\)', src)
 
-        # 字段可能带初始值（wsdver = 0L），兼容可选的 "= ..." 与分号
+        # 字段可能带初始值（如 `flag = 0L`），兼容可选的 "= ..." 与分号
         info["fields"] = re.findall(
             r"(?:protected|private|public)\s+(?:static\s+)?(?:final\s+)?"
             r"[\w<>,\.\[\]\s]+?\s+(\w+)\s*(?:=[^;]*)?;",
@@ -384,7 +390,7 @@ def extract(ctx):
         "kind": "routes",
         "scope": scope,
         "items": routes,
-        "stats": _route_stats(routes),
+        "stats": _route_stats(routes, ctx.opt("verb_tails", ())),
     })
 
     classes = _extract_classes(ctx)

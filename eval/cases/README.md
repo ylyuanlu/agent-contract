@@ -11,7 +11,7 @@
 这条判据要能执行，框架自己就得先有一套能跑的评估。
 
 没有它的话，任何"我加了一个新检查模块"的说法都无法验证——
-只能靠人肉看输出。有一套装��，每次改动跑一遍，
+只能靠人肉看输出。有一套装备，每次改动跑一遍，
 新模块有没有效、旧的判据有没有被改坏，都是数据说了算。
 
 ## 用例怎么写
@@ -34,22 +34,29 @@ cases/<case-id>/
 |---|---|
 | `id` | 用例标识 |
 | `desc` | 这个用例在验证什么 |
-| `steps` | 依次执行的命令，如 `["init", "extract", "project", "check"]` |
+| `steps` | 依次执行的 cli 子命令，如 `["extract", "project", "check"]`；也可写伪命令 `"tamper:<相对路径>"` 手工篡改文件 |
 | `expect` | 期望结果 |
-| `files` | 额外要写的文件（相对用例目录） |
+| `files` | 额外要写的文件（相对项目根） |
+
+`steps` 只支持带参数的完整命令序列；`init` 需要目标目录，不适合放进用例，
+项目层骨架由 runner 按 `project.json` + 上述目录直接铺好。
 
 `expect` 支持：
 
 ```json
 {
-  "exit": 1,                          // 命令退出码
-  "stdout_contains": ["拒收"],        // 输出包含
-  "stdout_not_contains": ["退化"],    // 输出不包含
+  "exit": 1,                          // 最后一步的退出码
+  "stdout_contains": ["拒收"],        // 最后一步输出包含
+  "stdout_not_contains": ["退化"],    // 最后一步输出不包含
   "report": {                         // 结构化校验报告
     "fail": 1,
     "warn": 0,
-    "constraints": {"BAD-01": "fail"}  // 某条约束归因到的问题级别
-  }
+    "constraints": {"BAD-01": "fail"},// 某条约束归因到的问题级别，null 表示不该有问题
+    "accepted": ["GOOD-01"]           // 这些约束必须被接受（无 fail 级问题）
+  },
+  "files_present": [".trae/rules/x.md"],
+  "files_absent": [".agent-contract/facts/x.json"],
+  "files_contain": {"AGENTS.md": "某段文本"}
 }
 ```
 

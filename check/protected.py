@@ -8,7 +8,7 @@
 
 配置（项目层 project.json）：
     protected:
-      baseline: "facts/protected-baseline.json"
+      baseline: "ledger/protected-baseline.json"
       exclude: ["node_modules", ".git", "target", "build", "dist", "__pycache__"]
       paths:
         - { pattern: "vendor/**",        mode: "readonly", reason: "第三方代码，只读" }
@@ -94,7 +94,7 @@ def run(ctx, rep):
         rep.skipped("[protected] 未配置 protected，跳过受保护路径检查")
         return
     if not _specs(ctx):
-        rep.warning("[protected] protected.paths 为空，跳过")
+        rep.skipped("[protected] protected.paths 为空，跳过")
         return
 
     path = _baseline_path(ctx)

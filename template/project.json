@@ -27,17 +27,16 @@
         "layers": [
           { "dir": "controller", "role": "controller" },
           { "dir": "service",    "role": "service" },
-          { "dir": "mapper",     "role": "mapper" },
-          { "dir": "po",         "role": "po" },
-          { "dir": "vo",         "role": "vo" },
-          { "dir": "form",       "role": "form" }
+          { "dir": "repository", "role": "repository" },
+          { "dir": "model",      "role": "model" }
         ],
         "annotations": ["@Transactional", "@Valid"],
         "base_classes": {
-          "BaseService": "common/src/main/java/com/example/BaseService.java"
+          "YourBaseService": "path/to/YourBaseService.java"
         },
         "resources_dir": "src/main/resources",
-        "profile_prefix": "application"
+        "profile_prefix": "application",
+        "verb_tails": []
       }
     },
     {
@@ -48,14 +47,14 @@
         "scope_label": "frontend",
         "api_dir": "api",
         "api_prefix": "api/",
-        "page_dir": "pages/modules",
-        "deps_of_interest": ["next", "react", "antd", "axios"],
+        "page_dir": "pages",
+        "deps_of_interest": ["next", "react"],
         "capability_probes": {
           "has_eslint": { "type": "dir", "path": "node_modules/eslint" }
         },
         "skip_dirs": ["node_modules", ".next", ".git", "out"],
-        "http_wrapper": "api/request.js",
-        "success_field": ["code", "status"]
+        "http_wrapper": "src/lib/request.js",
+        "success_field": ["code"]
       }
     }
   ],
