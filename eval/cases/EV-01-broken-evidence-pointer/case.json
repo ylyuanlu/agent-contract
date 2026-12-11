@@ -1,0 +1,11 @@
+{
+  "id": "EV-01-broken-evidence-pointer",
+  "desc": "约束的证据指针失效必须阻断（约束失去了锚点）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "constraints": { "EV-01": "fail" }
+    }
+  }
+}

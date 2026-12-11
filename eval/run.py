@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+评估 runner —— 跑框架自身的回归用例。
+
+本文件属于契约层机制，**不得出现任何项目名或技术栈标识**。
+
+用法：
+    python3 eval/run.py                跑全部用例
+    python3 eval/run.py --list         列出用例
+    python3 eval/run.py CASE-ID ...    只跑指定用例
+
+退出码非 0 表示有用例失败。
+
+用例的判据基于**结构化校验报告**（evidence/check-report.json），
+不匹配终端文本——文本措辞会变，数据不会。
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CLI = os.path.join(ROOT, "cli.py")
+CASES_DIR = os.path.join(ROOT, "eval", "cases")
+
+
+def list_cases():
+    """发现用例目录。"""
+    if not os.path.isdir(CASES_DIR):
+        return []
+    out = []
+    for fn in sorted(os.listdir(CASES_DIR)):
+        d = os.path.join(CASES_DIR, fn)
+        if os.path.isdir(d) and os.path.isfile(os.path.join(d, "case.json")):
+            out.append(fn)
+    return out
+
+
+def load_case(cid):
+    with open(os.path.join(CASES_DIR, cid, "case.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def build_project(cid, case, workdir):
+    """把用例目录铺成一个临时项目层。
+
+    返回 (项目根, 项目层目录)。
+    """
+    src = os.path.join(CASES_DIR, cid)
+    root = os.path.join(workdir, "proj")
+    layer = os.path.join(root, ".agent-contract")
+    os.makedirs(layer, exist_ok=True)
+
+    # 用例自带的 project.json 优先，否则用最小配置
+    pj = os.path.join(src, "project.json")
+    if os.path.isfile(pj):
+        shutil.copyfile(pj, os.path.join(layer, "project.json"))
+    else:
+        cfg = {
+            "name": cid,
+            "contract_version": "2.0.0",
+            "root": "..",
+            "facts_dir": "facts",
+            "rules_dir": "rules",
+            "knowledge_dir": "knowledge",
+            "rule_files_skip": [],
+            "adapters": [],
+            "checks": [],
+        }
+        with open(os.path.join(layer, "project.json"), "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+    # 规则 / 知识 / 插件属于项目层（相对配置文件目录）
+    for sub in ("rules", "knowledge", "checks", "extractors"):
+        s = os.path.join(src, sub)
+        if os.path.isdir(s):
+            shutil.copytree(s, os.path.join(layer, sub), dirs_exist_ok=True)
+
+    # 被检查的代码属于项目根
+    s = os.path.join(src, "src")
+    if os.path.isdir(s):
+        shutil.copytree(s, os.path.join(root, "src"), dirs_exist_ok=True)
+
+    # case.json 里声明的额外文件
+    for rel, content in (case.get("files") or {}).items():
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(content)
+
+    return root, layer
+
+
+def run_steps(root, steps):
+    """依次执行命令，返回每一步的 (退出码, 输出)。
+
+    步骤可以是命令，也可以是伪命令：
+        "tamper:<相对路径>"  往文件末尾追加一行，用于制造手改事实的场景
+    """
+    out = []
+    for step in steps:
+        if isinstance(step, str) and step.startswith("tamper:"):
+            rel = step[len("tamper:"):]
+            path = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write("\n<!-- 手改的内容 -->\n")
+            out.append((0, "tampered %s" % rel))
+            continue
+        args = step.split() if isinstance(step, str) else list(step)
+        cmd = [sys.executable, CLI] + args
+        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        out.append((proc.returncode, (proc.stdout or "") + (proc.stderr or "")))
+    return out
+
+
+def read_report(root):
+    """读结构化校验报告。"""
+    p = os.path.join(root, ".agent-contract", "ledger", "check-report.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _worst_level(report, cid):
+    """该约束归因到的最高级别问题，没有则 None。"""
+    found = None
+    for f in report.get("findings", []):
+        if f.get("constraint") != cid:
+            continue
+        if f.get("level") == "fail":
+            return "fail"
+        if found is None:
+            found = f.get("level")
+    return found
+
+
+def check_expect(case, steps_out, root):
+    """核对期望。返回失败原因列表，空表示通过。"""
+    exp = case.get("expect") or {}
+    errs = []
+    last_code, last_out = steps_out[-1] if steps_out else (0, "")
+
+    if "exit" in exp and last_code != exp["exit"]:
+        errs.append("退出码应为 %s，实际 %s" % (exp["exit"], last_code))
+
+    for s in exp.get("stdout_contains", []):
+        if s not in last_out:
+            errs.append("输出应包含 %r" % s)
+
+    for s in exp.get("stdout_not_contains", []):
+        if s in last_out:
+            errs.append("输出不应包含 %r" % s)
+
+    rex = exp.get("report")
+    if rex:
+        report = read_report(root)
+        if report is None:
+            errs.append("读不到结构化校验报告")
+        else:
+            if "fail" in rex and report.get("fail") != rex["fail"]:
+                errs.append("阻断数应为 %s，实际 %s"
+                            % (rex["fail"], report.get("fail")))
+            if "warn" in rex and report.get("warn") != rex["warn"]:
+                errs.append("警告数应为 %s，实际 %s"
+                            % (rex["warn"], report.get("warn")))
+            for cid, level in (rex.get("constraints") or {}).items():
+                # 取该约束归因到的最高级别问题。
+                # 一条约束可能同时有"缺 evidence"（警告）与"缺 failure_mode"（阻断），
+                # 断言关心的是最严重的那条。
+                found = _worst_level(report, cid)
+                if level is None:
+                    if found is not None:
+                        errs.append("约束 %s 不该有问题，实际有 %s 级问题" % (cid, found))
+                elif found != level:
+                    errs.append("约束 %s 的问题级别应为 %s，实际 %s"
+                                % (cid, level, found or "无"))
+
+            # accepted：这些约束必须被门禁接受（没有 fail 级问题）
+            for cid in rex.get("accepted", []):
+                found = _worst_level(report, cid)
+                if found == "fail":
+                    errs.append("约束 %s 应被接受，实际有阻断级问题" % cid)
+
+    for rel in exp.get("files_present", []):
+        if not os.path.exists(os.path.join(root, rel)):
+            errs.append("文件应存在：%s" % rel)
+
+    for rel in exp.get("files_absent", []):
+        if os.path.exists(os.path.join(root, rel)):
+            errs.append("文件不应存在：%s" % rel)
+
+    for rel, needle in (exp.get("files_contain") or {}).items():
+        p = os.path.join(root, rel)
+        if not os.path.isfile(p):
+            errs.append("文件应存在：%s" % rel)
+            continue
+        with open(p, encoding="utf-8", errors="ignore") as f:
+            if needle not in f.read():
+                errs.append("文件 %s 应包含 %r" % (rel, needle))
+    return errs
+
+
+def run_case(cid, verbose=False):
+    """跑一个用例。返回 (是否通过, 失败原因列表)。"""
+    case = load_case(cid)
+    workdir = tempfile.mkdtemp(prefix="aceval-")
+    try:
+        root, _layer = build_project(cid, case, workdir)
+        steps_out = run_steps(root, case.get("steps") or ["check"])
+        errs = check_expect(case, steps_out, root)
+        if verbose and errs:
+            print("---- 步骤输出 ----")
+            for i, (code, out) in enumerate(steps_out):
+                print("[%d] exit=%d" % (i, code))
+                print(out)
+        return (not errs), errs
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def main():
+    args = sys.argv[1:]
+    if "--list" in args:
+        for cid in list_cases():
+            case = load_case(cid)
+            print("%-28s %s" % (cid, case.get("desc", "")))
+        return 0
+
+    wanted = [a for a in args if not a.startswith("-")]
+    verbose = "-v" in args
+    cases = wanted or list_cases()
+    if not cases:
+        print("没有可用用例")
+        return 1
+
+    passed = failed = 0
+    for cid in cases:
+        if not os.path.isdir(os.path.join(CASES_DIR, cid)):
+            print("FAIL  %-28s 用例不存在" % cid)
+            failed += 1
+            continue
+        ok, errs = run_case(cid, verbose=verbose)
+        case = load_case(cid)
+        if ok:
+            passed += 1
+            print("PASS  %-28s %s" % (cid, case.get("desc", "")))
+        else:
+            failed += 1
+            print("FAIL  %-28s %s" % (cid, case.get("desc", "")))
+            for e in errs:
+                print("        %s" % e)
+
+    print()
+    print("评估结果：%d 通过，%d 失败" % (passed, failed))
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+{
+  "name": "DRIFT-01",
+  "contract_version": "2.0.0",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "rule_files_skip": [],
+  "adapters": [
+    {
+      "name": "counter",
+      "scope": "demo",
+      "root": "src",
+      "options": {}
+    }
+  ],
+  "extractors": [
+    { "name": "counter", "module": "extractors/counter.py" }
+  ],
+  "checks": []
+}

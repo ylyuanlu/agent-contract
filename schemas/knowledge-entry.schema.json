@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "agent-contract/knowledge-entry",
+  "title": "知识条目（knowledge entry）",
+  "description": "项目层 knowledge/*.md 里的一条知识。Markdown 块解析后的字段对象。",
+  "type": "object",
+  "properties": {
+    "claim": {
+      "type": "string",
+      "minLength": 1,
+      "description": "结论本身，一句话。"
+    },
+    "trigger": {
+      "type": "string",
+      "minLength": 1,
+      "description": "什么任务类型下该加载这条。按任务类型写，不按模块名写。"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "事实来源：证据指针、事故单、提交、外部文档或自由文本。"
+    },
+    "applicability": {
+      "type": "string",
+      "minLength": 1,
+      "description": "什么情况下适用。写清边界，防止被滥用。"
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["confirmed", "likely", "unverified"],
+      "description": "缺省 likely。"
+    },
+    "expires": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}$",
+      "description": "建议复核时间 YYYY-MM。到期待复核，不自动删除。"
+    },
+    "provenance": {
+      "type": "string",
+      "minLength": 1,
+      "description": "谁、什么时候、因为什么写下来。"
+    }
+  },
+  "required": ["claim", "trigger", "source", "applicability"],
+  "additionalProperties": false,
+  "fieldOrder": [
+    "claim",
+    "trigger",
+    "source",
+    "applicability",
+    "confidence",
+    "expires",
+    "provenance"
+  ]
+}

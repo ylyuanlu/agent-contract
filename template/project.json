@@ -1,0 +1,129 @@
+{
+  "name": "your-project",
+  "description": "项目层配置。路径基准见契约层 CHARTER.md §2：facts_dir/rules_dir/knowledge_dir/ledger_dir 相对本文件；root 指向项目根（相对本文件，项目层在 .agent-contract/ 下时填 ..）；adapters[].root、projection、budget、validation.commands[].cwd、protected.paths 相对项目根。",
+
+  "contract_version": "2.0.0",
+
+  "root": "..",
+
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": ["_entry.md"],
+
+  "adapters": [
+    {
+      "name": "java_spring",
+      "scope": "backend",
+      "root": "path/to/backend",
+      "options": {
+        "scope_label": "backend",
+        "controller_suffix": "Controller.java",
+        "impl_suffix": "ServiceImpl.java",
+        "module_roots": [
+          { "dir": "modules", "include_prefix": "", "strip_prefixes": [] }
+        ],
+        "layers": [
+          { "dir": "controller", "role": "controller" },
+          { "dir": "service",    "role": "service" },
+          { "dir": "mapper",     "role": "mapper" },
+          { "dir": "po",         "role": "po" },
+          { "dir": "vo",         "role": "vo" },
+          { "dir": "form",       "role": "form" }
+        ],
+        "annotations": ["@Transactional", "@Valid"],
+        "base_classes": {
+          "BaseService": "common/src/main/java/com/example/BaseService.java"
+        },
+        "resources_dir": "src/main/resources",
+        "profile_prefix": "application"
+      }
+    },
+    {
+      "name": "nextjs",
+      "scope": "frontend",
+      "root": "path/to/frontend",
+      "options": {
+        "scope_label": "frontend",
+        "api_dir": "api",
+        "api_prefix": "api/",
+        "page_dir": "pages/modules",
+        "deps_of_interest": ["next", "react", "antd", "axios"],
+        "capability_probes": {
+          "has_eslint": { "type": "dir", "path": "node_modules/eslint" }
+        },
+        "skip_dirs": ["node_modules", ".next", ".git", "out"],
+        "http_wrapper": "api/request.js",
+        "success_field": ["code", "status"]
+      }
+    }
+  ],
+
+  "comparisons": [
+    {
+      "_note": "两组事实之间的一致性比对。用哪两组、字段叫什么，由本项目声明；机制不内置任何领域知识。",
+      "name": "client-server-routes",
+      "left": { "kind": "api_literals", "scope": "frontend", "path_field": "url" },
+      "right": { "kind": "routes", "scope": "backend", "path_field": "path", "group_field": "module" },
+      "prefix": "api/",
+      "ignore_groups": [],
+      "extra_prefixes": []
+    }
+  ],
+
+  "projection": {
+    "_note": "hosts 列出要喂给哪些 agent。真源只有一份，加载点有几个由这里决定。projector 指 projectors/ 下的模块名。",
+    "hosts": [
+      {
+        "projector": "trae",
+        "sources": [
+          { "dir": "rules",     "ext": ".md", "target": ".trae/rules" },
+          { "dir": "knowledge", "ext": ".md", "target": ".trae/knowledge" }
+        ],
+        "entry_map": { "rules/_entry.md": ".trae/rules/00-workspace.md" },
+        "skip": []
+      },
+      {
+        "projector": "single_file",
+        "target": "AGENTS.md",
+        "sources": [
+          { "dir": "rules",     "ext": ".md" },
+          { "dir": "knowledge", "ext": ".md" }
+        ],
+        "entry_map": { "rules/_entry.md": "rules/00-workspace.md" },
+        "skip": [],
+        "header": "# 项目工程契约\n\n> 本文件由 agent-contract 投影生成，不要手工编辑。\n"
+      }
+    ]
+  },
+
+  "budget": {
+    "dirs": [".trae/rules", ".trae/knowledge"],
+    "extra_files": ["AGENTS.md", "CLAUDE.md"],
+    "limit_bytes": 32768
+  },
+
+  "validation": {
+    "_note": "填项目自己的验证命令：{name, run, cwd, expect_exit}。留空则验收门禁跳过并说明。",
+    "evidence_dir": "ledger/evidence",
+    "timeout": 600,
+    "commands": []
+  },
+
+  "protected": {
+    "_note": "填受保护路径：{pattern, mode: readonly|evidence, reason}。改完运行 cli.py protect 记基线。",
+    "baseline": "ledger/protected-baseline.json",
+    "exclude": ["node_modules", ".git", "target", "build", "dist", "__pycache__"],
+    "paths": []
+  },
+
+  "checks": [
+    {
+      "_note": "项目层检查插件。name 对应约束里 enforcer 字段写的名字；module 相对本文件。插件须暴露 NAME / ENFORCES / run(ctx, options)。",
+      "name": "example",
+      "module": "checks/example.py",
+      "options": { "pattern": "TODO", "roots": ["."] }
+    }
+  ]
+}

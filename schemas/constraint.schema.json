@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "agent-contract/constraint",
+  "title": "约束（constraint）",
+  "description": "项目层 rules/*.md 里的一条约束。Markdown 块解析后的字段对象。",
+  "type": "object",
+  "properties": {
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "description": "必须做什么 / 不得做什么。可执行、无歧义。"
+    },
+    "failure_mode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "违反后具体会发生什么。写现象，不写“不规范”。缺失即拒收。"
+    },
+    "retirement_signal": {
+      "type": "string",
+      "minLength": 1,
+      "description": "出现什么信号就该删掉这条。缺失即拒收。"
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "证据指针。多种指针用、分隔。三种合法写法见 evidence.md。"
+    },
+    "enforcer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "谁检查它：<插件名>（阻断）/ <插件名>（警告）/ 人工。指向必须真实存在。"
+    },
+    "escalation": {
+      "type": "string",
+      "minLength": 1,
+      "description": "无法遵守时怎么办。"
+    },
+    "provenance": {
+      "type": "string",
+      "minLength": 1,
+      "description": "来源：事故复盘 / 架构决策 / 上游规范。"
+    }
+  },
+  "required": ["statement", "failure_mode", "retirement_signal"],
+  "additionalProperties": false,
+  "fieldOrder": [
+    "statement",
+    "failure_mode",
+    "retirement_signal",
+    "evidence",
+    "enforcer",
+    "escalation",
+    "provenance"
+  ]
+}

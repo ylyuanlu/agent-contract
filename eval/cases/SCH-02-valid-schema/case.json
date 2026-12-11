@@ -1,0 +1,12 @@
+{
+  "id": "SCH-02-valid-schema",
+  "desc": "字段齐全合规的约束必须被接受",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "report": {
+      "fail": 0,
+      "accepted": ["SCH-02"]
+    }
+  }
+}

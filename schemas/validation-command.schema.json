@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "agent-contract/validation-command",
+  "title": "验收命令（validation command）",
+  "description": "项目层 project.json 里 validation.commands 的一项。跑项目自己的命令，产出证据。",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "命令标识，出现在证据记录里。"
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1,
+      "description": "要执行的命令行。"
+    },
+    "cwd": {
+      "type": "string",
+      "minLength": 1,
+      "description": "工作目录，相对项目根。缺省 ."
+    },
+    "expect_exit": {
+      "type": ["integer", "array"],
+      "items": { "type": "integer" },
+      "description": "期望的退出码。可以是单个整数，也可以是数组（如 lint 允许 0 与 1）。缺省 0。"
+    }
+  },
+  "required": ["name", "run"],
+  "additionalProperties": false
+}

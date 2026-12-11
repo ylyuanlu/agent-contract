@@ -1,0 +1,11 @@
+{
+  "id": "SCH-01-unknown-field",
+  "desc": "约束里出现未知字段必须拒收（字段拼错等于没写）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "constraints": { "SCH-01": "fail" }
+    }
+  }
+}

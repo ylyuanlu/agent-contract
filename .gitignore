@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# 评估用例跑出来的临时目录
+eval/.tmp/

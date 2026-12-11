@@ -1,0 +1,9 @@
+{
+  "id": "RET-02-retest-judges-catching",
+  "desc": "删除测试：enforcer 正在拦真实问题的约束必须判为退化（不可退役）",
+  "steps": ["check", "retest RET-02"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["退化"]
+  }
+}

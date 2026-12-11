@@ -1,0 +1,12 @@
+{
+  "id": "GATE-02-missing-retirement-signal",
+  "desc": "缺 retirement_signal 的约束必须被拒收（阻断）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "fail": 1,
+      "constraints": { "GATE-02": "fail" }
+    }
+  }
+}

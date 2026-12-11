@@ -1,0 +1,15 @@
+{
+  "id": "DRIFT-01-tampered-facts",
+  "desc": "手改事实文件必须被漂移检查发现（阻断）",
+  "steps": [
+    "extract",
+    "tamper:.agent-contract/facts/demo-counters.json",
+    "check"
+  ],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "fail": 1
+    }
+  }
+}

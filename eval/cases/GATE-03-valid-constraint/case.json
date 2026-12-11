@@ -1,0 +1,12 @@
+{
+  "id": "GATE-03-valid-constraint",
+  "desc": "满足双判据的约束必须被接受（无阻断）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "report": {
+      "fail": 0,
+      "accepted": ["GATE-03"]
+    }
+  }
+}

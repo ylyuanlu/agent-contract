@@ -1,0 +1,9 @@
+{
+  "id": "RET-01-retest-judges-idle",
+  "desc": "删除测试：不产生信号的约束必须判为退役候选（不是退化）",
+  "steps": ["check", "retest RET-01"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["退役候选"]
+  }
+}

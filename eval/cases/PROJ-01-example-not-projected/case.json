@@ -1,0 +1,13 @@
+{
+  "id": "PROJ-01-example-not-projected",
+  "desc": "下划线开头的示例文件不得被投影下发（否则 agent 读到不合约的示例）",
+  "steps": ["project", "check"],
+  "expect": {
+    "exit": 0,
+    "report": {
+      "fail": 0
+    },
+    "files_present": [".trae/rules/00-workspace.md"],
+    "files_absent": [".trae/rules/_example.md"]
+  }
+}

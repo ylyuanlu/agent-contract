@@ -1,0 +1,12 @@
+{
+  "id": "ENF-04-mode-controls-level",
+  "desc": "约束声明「警告」时，插件的发现只告警不阻断",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "report": {
+      "fail": 0,
+      "constraints": { "ENF-04": "warn" }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "VAL-01-validation-failure",
+  "desc": "验收命令失败必须阻断（所有规则都遵守，测试照样可以红）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "fail": 1
+    }
+  }
+}

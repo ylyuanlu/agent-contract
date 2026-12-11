@@ -1,0 +1,29 @@
+{
+  "name": "PROJ-03",
+  "contract_version": "2.0.0",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": [],
+  "adapters": [],
+  "checks": [],
+  "projection": {
+    "hosts": [
+      {
+        "projector": "trae",
+        "sources": [
+          { "dir": "rules", "ext": ".md", "target": ".trae/rules" }
+        ],
+        "entry_map": { "rules/_entry.md": ".trae/rules/00-workspace.md" }
+      },
+      {
+        "projector": "single_file",
+        "target": "AGENTS.md",
+        "sources": [ { "dir": "rules", "ext": ".md" } ],
+        "entry_map": { "rules/_entry.md": "rules/00-workspace.md" }
+      }
+    ]
+  }
+}

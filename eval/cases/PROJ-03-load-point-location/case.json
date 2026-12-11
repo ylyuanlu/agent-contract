@@ -1,0 +1,10 @@
+{
+  "id": "PROJ-03-load-point-location",
+  "desc": "加载点必须落在项目根，不能落进项目层目录里",
+  "steps": ["project"],
+  "expect": {
+    "exit": 0,
+    "files_present": [".trae/rules/00-workspace.md", "AGENTS.md"],
+    "files_absent": [".agent-contract/.trae/rules/00-workspace.md"]
+  }
+}

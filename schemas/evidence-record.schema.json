@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "agent-contract/evidence-record",
+  "title": "证据记录（evidence record）",
+  "description": "一次验收命令的执行记录，落盘在 evidence/validation.json。",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "命令标识。"
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1,
+      "description": "实际执行的命令行。"
+    },
+    "cwd": {
+      "type": "string",
+      "minLength": 1,
+      "description": "工作目录，相对项目根。"
+    },
+    "exit": {
+      "type": ["integer", "null"],
+      "description": "退出码。超时或执行失败时为 null。"
+    },
+    "expect_exit": {
+      "type": ["integer", "array"],
+      "items": { "type": "integer" },
+      "description": "期望的退出码。"
+    },
+    "ok": {
+      "type": "boolean",
+      "description": "实际退出码是否符合期望。"
+    },
+    "duration_s": {
+      "type": "number",
+      "minimum": 0,
+      "description": "耗时秒数。"
+    },
+    "tail": {
+      "type": "string",
+      "description": "输出的末尾若干字符，用于人工复核。"
+    }
+  },
+  "required": ["name", "run", "ok"],
+  "additionalProperties": false
+}

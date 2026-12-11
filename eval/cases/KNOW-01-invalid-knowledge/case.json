@@ -1,0 +1,12 @@
+{
+  "id": "KNOW-01-invalid-knowledge",
+  "desc": "知识条目的字段不合规必须被报出来（但只告警，不阻断沉淀）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "report": {
+      "fail": 0,
+      "warn": 1
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "PROJ-02-manual-edit-detected",
+  "desc": "手工改加载点必须被发现（加载点是生成物）",
+  "steps": ["project", "tamper:.trae/rules/00-workspace.md", "check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "fail": 1
+    }
+  }
+}

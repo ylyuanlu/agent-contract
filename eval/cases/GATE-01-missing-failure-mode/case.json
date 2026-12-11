@@ -1,0 +1,12 @@
+{
+  "id": "GATE-01-missing-failure-mode",
+  "desc": "缺 failure_mode 的约束必须被拒收（阻断）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "fail": 1,
+      "constraints": { "GATE-01": "fail" }
+    }
+  }
+}

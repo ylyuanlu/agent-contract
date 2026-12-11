@@ -1,0 +1,11 @@
+{
+  "id": "ENF-01-unregistered-enforcer",
+  "desc": "约束的 enforcer 指向未登记的插件，必须阻断（声称有人管实际没人管）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "constraints": { "ENF-01": "fail" }
+    }
+  }
+}

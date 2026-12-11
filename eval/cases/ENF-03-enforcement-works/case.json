@@ -1,0 +1,11 @@
+{
+  "id": "ENF-03-enforcement-works",
+  "desc": "enforcer 真的能拦住违规，并且发现归因到该约束",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "constraints": { "ENF-03": "fail" }
+    }
+  }
+}

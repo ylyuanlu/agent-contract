@@ -1,0 +1,11 @@
+{
+  "id": "ENF-02-enforcer-mismatch",
+  "desc": "插件未在 ENFORCES 声明该约束，必须阻断（两边指向不一致）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "constraints": { "ENF-02": "fail" }
+    }
+  }
+}
