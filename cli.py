@@ -13,6 +13,7 @@ agent-contract 唯一入口。
     python3 cli.py retest  <约束ID> [配置]   删除测试：摘掉一条约束，跑 check 看是否退化
     python3 cli.py protect [配置]            记录受保护路径基线
     python3 cli.py selfcheck                自检契约层自身（无技术栈标识）
+    python3 cli.py version                  打印契约层版本（安装器以此为准）
 
 未给配置时按序查找：.agent-contract/project.json、agent.config.json、project.json。
 """
@@ -26,7 +27,10 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+# realpath 而不是 abspath：安装后入口常以软链形式出现（versions/<ver> 的
+# current 链接、装到 PATH 上的 agentc），abspath 不解析软链，会把 ROOT 算成
+# 软链所在目录，进而找不到 check/ core/。
+ROOT = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, ROOT)
 
 from core.context import (Report, block_id, block_spans, build_context,
@@ -508,6 +512,17 @@ def cmd_retest(args):
     return 0
 
 
+def cmd_version(args):
+    """打印契约层版本。
+
+    安装器与 `agentc` 都以这里为唯一版本来源——版本号只写在
+    core/context.py 的 CONTRACT_VERSION 一处，避免 tag / 文档 / 代码三处分叉。
+    """
+    from core.context import CONTRACT_VERSION
+    print(CONTRACT_VERSION)
+    return 0
+
+
 COMMANDS = {
     "init": cmd_init,
     "extract": cmd_extract,
@@ -518,14 +533,18 @@ COMMANDS = {
     "retest": cmd_retest,
     "protect": cmd_protect,
     "selfcheck": cmd_selfcheck,
+    "version": cmd_version,
 }
 
 
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+    argv = sys.argv[1:]
+    if argv and argv[0] in ("--version", "-V"):
+        return cmd_version([])
+    if not argv or argv[0] not in COMMANDS:
         print(__doc__)
         return 2
-    return COMMANDS[sys.argv[1]](sys.argv[2:])
+    return COMMANDS[argv[0]](argv[1:])
 
 
 if __name__ == "__main__":

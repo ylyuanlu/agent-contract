@@ -34,9 +34,16 @@ cases/<case-id>/
 |---|---|
 | `id` | 用例标识 |
 | `desc` | 这个用例在验证什么 |
-| `steps` | 依次执行的 cli 子命令，如 `["extract", "project", "check"]`；也可写伪命令 `"tamper:<相对路径>"` 手工篡改文件 |
+| `steps` | 依次执行的 cli 子命令，如 `["extract", "project", "check"]`；也可写伪命令 `"tamper:<相对路径>"` 手工篡改文件、`"via-symlink:<子命令>"` 经由软链入口调用 |
 | `expect` | 期望结果 |
 | `files` | 额外要写的文件（相对项目根） |
+
+伪命令说明：
+
+- `tamper:<相对路径>` —— 往文件末尾追加一行，用于制造"手改事实"的场景
+- `via-symlink:<子命令>` —— 把 `cli.py` 软链到临时目录再从那里调用。安装后的
+  `agentc` 与 `versions/<版本>/current` 都是软链形态，这个伪命令锁住"入口必须用
+  `realpath` 解析自身"，否则会找不到 `check/` `core/`
 
 `steps` 只支持带参数的完整命令序列；`init` 需要目标目录，不适合放进用例，
 项目层骨架由 runner 按 `project.json` + 上述目录直接铺好。
@@ -48,6 +55,7 @@ cases/<case-id>/
   "exit": 1,                          // 最后一步的退出码
   "stdout_contains": ["拒收"],        // 最后一步输出包含
   "stdout_not_contains": ["退化"],    // 最后一步输出不包含
+  "stdout_regex": ["^\\d+\\.\\d+"],   // 最后一步输出匹配正则（任一不匹配即失败）
   "report": {                         // 结构化校验报告
     "fail": 1,
     "warn": 0,
@@ -69,9 +77,14 @@ cases/<case-id>/
 python3 eval/run.py            # 跑全部用例
 python3 eval/run.py --list     # 列出用例
 python3 eval/run.py BAD-01     # 只跑某个用例
+
+python3 eval/install_cases.py  # 安装与版本调度（装到临时目录，较慢）
 ```
 
 退出码非 0 表示有用例失败——CI 里应当直接拦住。
+
+`eval/run.py` 测的是"判据是否成立"；`eval/install_cases.py` 测的是
+"装起来之后能不能用"（版本解析、硬失败、幂等）。两者分开，因为后者要真实落盘。
 
 ## 写新用例的判据
 

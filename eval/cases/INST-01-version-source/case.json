@@ -1,0 +1,9 @@
+{
+  "id": "INST-01-version-source",
+  "desc": "cli.py version 必须输出形如 x.y.z 的版本号；安装器以此作为版本的唯一来源",
+  "steps": ["version"],
+  "expect": {
+    "exit": 0,
+    "stdout_regex": ["^\\d+\\.\\d+\\.\\d+$"]
+  }
+}

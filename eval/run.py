@@ -18,6 +18,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -111,6 +112,18 @@ def run_steps(root, steps):
                 f.write("\n<!-- 手改的内容 -->\n")
             out.append((0, "tampered %s" % rel))
             continue
+        if isinstance(step, str) and step.startswith("via-symlink:"):
+            # 经由软链入口调用。安装后的 `agentc` 与 versions/<ver>/current 都是
+            # 软链形态；entry 若用 abspath 解析自身，就会找不到 check/ core/。
+            rel = step[len("via-symlink:"):]
+            link_dir = tempfile.mkdtemp(prefix="ac-link-")
+            link = os.path.join(link_dir, "agentc")
+            os.symlink(CLI, link)
+            cmd = [sys.executable, link] + (rel.split() if rel else [])
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+            out.append((proc.returncode, (proc.stdout or "") + (proc.stderr or "")))
+            shutil.rmtree(link_dir, ignore_errors=True)
+            continue
         args = step.split() if isinstance(step, str) else list(step)
         cmd = [sys.executable, CLI] + args
         proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
@@ -157,6 +170,10 @@ def check_expect(case, steps_out, root):
     for s in exp.get("stdout_not_contains", []):
         if s in last_out:
             errs.append("输出不应包含 %r" % s)
+
+    for pat in exp.get("stdout_regex", []):
+        if not re.search(pat, last_out):
+            errs.append("输出应匹配正则 %r" % pat)
 
     rex = exp.get("report")
     if rex:

@@ -18,7 +18,7 @@ import sys
 
 from core.context import load_facts, read_text
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 EXTRACT = os.path.join(ROOT, "core", "extract.py")
 
 

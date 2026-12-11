@@ -25,7 +25,7 @@ core/ 与 check/ 一行不用改。
 import importlib
 import os
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.realpath(__file__))
 SKIP = {"registry.py"}
 
 

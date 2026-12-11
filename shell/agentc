@@ -1,0 +1,383 @@
+#!/bin/sh
+# agentc —— agent-contract 的版本调度入口。
+#
+# 装在 <安装根>/bin/agentc，由 install.sh 生成。它不是 cli.py 的软链：
+# 软链只能指向某一版，而这里要按项目声明的 contract_version 选版本。
+#
+# 用法：
+#   agentc install [--from-git <url>] [--version <ver>] [--force]
+#   agentc ls | current | use <ver> | which | doctor | version | help
+#   agentc <cli 子命令> ...        其余原样透传给选定版本的 cli.py
+#
+# 版本选择顺序（命中即停）：
+#   1. AC_CONTRACT_VERSION 环境变量
+#   2. 从当前目录向上找到 .agent-contract/project.json 的 contract_version
+#   3. <安装根>/current
+# 第 2 步命中的版本若未安装，直接失败——绝不回退到 current。
+# 跨版本的事实格式可能不同，静默用错版本会产出"看着正常、实际错误"的数据。
+
+set -eu
+
+AC_HOME="${AC_HOME:-$HOME/.agent-contract}"
+VERSIONS="$AC_HOME/versions"
+CURRENT="$AC_HOME/current"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+installed_versions() {
+    [ -d "$VERSIONS" ] || return 0
+    for d in "$VERSIONS"/*; do
+        [ -d "$d" ] && basename "$d"
+    done
+}
+
+# 已安装版本，空格分隔（去尾部空格，避免报错信息里挂一个多余空格）
+installed_joined() {
+    installed_versions | tr '\n' ' ' | sed 's/ *$//'
+}
+
+has_version() {
+    [ -f "$VERSIONS/$1/cli.py" ]
+}
+
+# 从当前目录向上找项目层配置
+project_config() {
+    dir="$PWD"
+    while :; do
+        cfg="$dir/.agent-contract/project.json"
+        if [ -f "$cfg" ]; then printf '%s' "$cfg"; return 0; fi
+        [ "$dir" = "/" ] && return 0
+        dir=$(dirname "$dir")
+    done
+}
+
+# 读项目声明的 contract_version（没声明则为空）
+project_version() {
+    cfg=$(project_config)
+    [ -n "$cfg" ] || return 0
+    # 不依赖 jq：只抓第一处 "contract_version": "x"
+    sed -n 's/.*"contract_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$cfg" | head -n 1
+}
+
+resolve_version() {
+    if [ -n "${AC_CONTRACT_VERSION:-}" ]; then
+        printf '%s' "$AC_CONTRACT_VERSION"
+        return 0
+    fi
+
+    pv=$(project_version || true)
+    if [ -n "$pv" ]; then
+        if has_version "$pv"; then
+            printf '%s' "$pv"
+            return 0
+        fi
+        printf 'MISSING:%s' "$pv"
+        return 0
+    fi
+
+    if [ -L "$CURRENT" ] || [ -d "$CURRENT" ]; then
+        basename "$(readlink "$CURRENT" 2>/dev/null || printf '%s' "$CURRENT")"
+        return 0
+    fi
+    printf ''
+}
+
+CONFIG="$AC_HOME/config"
+
+# 远端地址只记一次，之后 install 只给版本号
+remote_url() {
+    if [ -n "${AGENTC_REMOTE:-}" ]; then printf '%s' "$AGENTC_REMOTE"; return 0; fi
+    [ -f "$CONFIG" ] || return 0
+    sed -n 's/^REMOTE=//p' "$CONFIG" | head -n 1
+}
+
+set_remote() {
+    mkdir -p "$AC_HOME"
+    if [ -f "$CONFIG" ]; then
+        grep -v '^REMOTE=' "$CONFIG" > "$CONFIG.new" 2>/dev/null || true
+        mv "$CONFIG.new" "$CONFIG"
+    fi
+    printf 'REMOTE=%s\n' "$1" >> "$CONFIG"
+}
+
+cmd_remote() {
+    case "${1:-}" in
+        "")
+            u=$(remote_url)
+            if [ -n "$u" ]; then say "$u"; else
+                say "（尚未配置远端）"; say "用法：agentc remote set <git-url>"; exit 1
+            fi ;;
+        set)
+            [ -n "${2:-}" ] || die "用法：agentc remote set <git-url>"
+            set_remote "$2"
+            say "远端已设为 $2" ;;
+        *)
+            die "用法：agentc remote [set <git-url>]" ;;
+    esac
+}
+
+cmd_install() {
+    want=""
+    force=0
+    local_install=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --local) local_install=1; shift ;;
+            --force) force=1; shift ;;
+            -*) die "install: 未知参数 $1（用法：agentc install [版本]）" ;;
+            *)
+                [ -z "$want" ] || die "install: 只能指定一个版本"
+                want="$1"; shift ;;
+        esac
+    done
+
+    tmp=""
+    src=""
+    ref=""
+
+    if [ "$local_install" -eq 1 ]; then
+        src=$(pwd)
+        [ -f "$src/cli.py" ] || die "--local 需要在 agent-contract 仓目录里执行"
+    else
+        url=$(remote_url)
+        [ -n "$url" ] || die "尚未配置远端。
+       首次安装由 install.sh 自动记录；也可手动设置：
+         agentc remote set <git-url>
+       本地开发想安装当前工作区：agentc install --local"
+        command -v git >/dev/null 2>&1 || die "需要 git"
+        tmp=$(mktemp -d)
+
+        if [ -z "$want" ]; then
+            say "安装最新版本 ..."
+            git clone --depth 1 "$url" "$tmp/src" >/dev/null 2>&1 \
+                || { rm -rf "$tmp"; die "克隆失败：$url"; }
+        else
+            # 版本号可写 2.8.0 或 v2.8.0，内部把两种 tag 命名都试一遍
+            for cand in "v$want" "$want"; do
+                if git clone --depth 1 --branch "$cand" "$url" "$tmp/src" >/dev/null 2>&1; then
+                    ref="$cand"
+                    break
+                fi
+                rm -rf "$tmp/src"
+            done
+            if [ -z "$ref" ]; then
+                # 也可能给的是提交号
+                if git clone "$url" "$tmp/src" >/dev/null 2>&1 \
+                   && ( cd "$tmp/src" && git checkout -q "$want" ) >/dev/null 2>&1; then
+                    ref="$want"
+                else
+                    rm -rf "$tmp"
+                    die "找不到版本 ${want}。用 agentc ls-remote 看可用版本。"
+                fi
+            fi
+        fi
+        src="$tmp/src"
+    fi
+
+    # 版本号以这份代码自己声明的 CONTRACT_VERSION 为准，
+    # 不看用户输入：`agentc install 2.8.0` 只是"去取 v2.8.0"，写进目录名的仍是真实版本
+    ver=$(cd "$src" && python3 cli.py version 2>/dev/null | head -n 1) || true
+    case "$ver" in
+        [0-9]*.[0-9]*.[0-9]*) ;;
+        *) ver="" ;;
+    esac
+    # 兼容还没有 version 子命令的旧提交
+    if [ -z "$ver" ] && [ -f "$src/core/context.py" ]; then
+        ver=$(sed -n 's/^CONTRACT_VERSION[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
+            "$src/core/context.py" | head -n 1)
+    fi
+    case "$ver" in
+        [0-9]*.[0-9]*.[0-9]*) ;;
+        *)
+            [ -n "$tmp" ] && rm -rf "$tmp"
+            die "这份代码读不到合法版本号（CONTRACT_VERSION）" ;;
+    esac
+
+    # tag 与代码声明的版本必须一致（与 install.sh 同一条判据）
+    if [ -n "$ref" ]; then
+        case "$ref" in
+            v[0-9]*.[0-9]*.[0-9]*)
+                if [ "${ref#v}" != "$ver" ]; then
+                    [ -n "$tmp" ] && rm -rf "$tmp"
+                    die "tag $ref 与代码里的 CONTRACT_VERSION $ver 不一致，拒绝安装"
+                fi ;;
+        esac
+    fi
+
+    dest="$VERSIONS/$ver"
+    if [ -e "$dest" ] && [ "$force" -ne 1 ]; then
+        say "版本 $ver 已安装：$dest"
+        say "如需覆盖请加 --force"
+        [ -n "$tmp" ] && rm -rf "$tmp"
+        return 0
+    fi
+
+    mkdir -p "$VERSIONS"
+    [ -e "$dest" ] && rm -rf "$dest"
+    mkdir -p "$dest"
+    # 只复制运行所需，避免把 eval/.tmp、__pycache__ 带进去
+    (cd "$src" && tar -cf - \
+        --exclude='.git' --exclude='__pycache__' --exclude='.tmp' \
+        --exclude='.DS_Store' .) 2>/dev/null | (cd "$dest" && tar -xf -) \
+        || die "复制失败：$src -> $dest"
+
+    [ -f "$dest/cli.py" ] || die "复制后找不到 $dest/cli.py"
+
+    if [ ! -e "$CURRENT" ]; then
+        ln -s "versions/$ver" "$CURRENT"
+        say "已设为默认版本：$ver"
+    fi
+
+    say "已安装 agent-contract $ver -> $dest"
+    [ -n "$tmp" ] && rm -rf "$tmp"
+    return 0
+}
+
+cmd_ls() {
+    cur=""
+    [ -e "$CURRENT" ] && cur=$(basename "$(readlink "$CURRENT")")
+    say "安装根：$AC_HOME"
+    say ""
+    if [ -z "$(installed_versions)" ]; then
+        say "  （未安装任何版本）"
+        say ""
+        say "在 agent-contract 仓里执行：agentc install"
+        return 0
+    fi
+    for v in $(installed_versions); do
+        if [ "$v" = "$cur" ]; then
+            say "  * $v   (current)"
+        else
+            say "    $v"
+        fi
+    done
+    return 0
+}
+
+cmd_use() {
+    [ $# -ge 1 ] || die "用法: agentc use <版本>"
+    has_version "$1" || die "未安装版本 $1（已安装：$(installed_joined)）"
+    rm -f "$CURRENT"
+    ln -s "versions/$1" "$CURRENT"
+    say "已切换到 $1"
+    return 0
+}
+
+cmd_which() {
+    v=$(resolve_version)
+    case "$v" in
+        MISSING:*)
+            miss=${v#MISSING:}
+            printf 'ERROR: 本项目声明 contract_version %s，但该版本未安装。\n' "$miss" >&2
+            printf '       安装：agentc install %s\n' "$miss" >&2
+            printf '       已安装：%s\n' "$(installed_joined)" >&2
+            exit 1
+            ;;
+    esac
+    [ -n "$v" ] || die "无法确定版本：不在项目内，且未设置 current。先 agentc install"
+    printf '%s\n' "$VERSIONS/$v/cli.py"
+
+    # 只在"回退到全局默认"时提示。项目自己声明了版本是正常路径，不吵。
+    # 不提示的话，用户会以为项目钉住了版本，实际却跟着 agentc use 走。
+    pv=$(project_version || true)
+    if [ -z "${AGENTC_QUIET:-}" ] && [ -z "$pv" ] && [ -z "${AC_CONTRACT_VERSION:-}" ]; then
+        if [ -n "$(project_config)" ]; then
+            printf '注意：本项目的 project.json 未声明 contract_version，用的是全局默认 %s。\n' "$v" >&2
+            printf '      补上 "contract_version": "%s" 可钉住，不再受 agentc use 影响。\n' "$v" >&2
+        else
+            printf '注意：当前目录不在任何项目层内，用的是全局默认 %s。\n' "$v" >&2
+        fi
+    fi
+    return 0
+}
+
+cmd_doctor() {
+    say "安装根：$AC_HOME"
+    say "python3：$(python3 --version 2>&1)"
+    say "已安装：$(installed_joined)"
+    cur=""
+    [ -e "$CURRENT" ] && cur=$(readlink "$CURRENT")
+    say "current：${cur:-（未设置）}"
+    say "本项目声明：$(project_version || true)"
+    if v=$(cmd_which 2>/dev/null); then
+        say "将使用：$v"
+    else
+        say "将使用：（无法确定，见 agentc which 的报错）"
+    fi
+    return 0
+}
+
+cmd_ls_remote() {
+    url="${1:-}"
+    if [ -z "$url" ]; then
+        url=$(remote_url)
+        [ -n "$url" ] || die "尚未配置远端。用法：agentc remote set <git-url>"
+    fi
+    command -v git >/dev/null 2>&1 || die "需要 git"
+    tags=$(git ls-remote --tags --refs "$url" 2>/dev/null | sed 's#.*refs/tags/##') \
+        || die "读取远端失败：$url"
+    if [ -z "$tags" ]; then
+        say "（该远端还没有任何版本 tag）"
+        say ""
+        say "发布一个新版本："
+        say "  git tag v<版本> && git push --tags"
+        return 0
+    fi
+    say "可安装版本："
+    say ""
+    for t in $tags; do
+        say "  $t"
+    done
+    say ""
+    say "安装：agentc install <版本>"
+    return 0
+}
+
+cmd_help() {
+    cat <<'EOF'
+agentc —— agent-contract 版本调度
+
+  agentc install [版本]       安装某个版本（不给版本则装最新）
+  agentc install --local      安装当前所在的工作区（开发用）
+  agentc ls-remote            列出远端可安装版本
+  agentc ls                   列出已安装版本
+  agentc current              当前默认版本
+  agentc use <版本>           切换默认版本
+  agentc which                本项目会使用哪个版本（含硬失败校验）
+  agentc doctor               自检安装状态
+  agentc remote [set <url>]   查看 / 设置远端地址
+  agentc version              当前会用的契约层版本
+  agentc <子命令> ...          透传给 cli.py（init/extract/check/project/query/audit/retest/protect/selfcheck）
+
+版本选择：AC_CONTRACT_VERSION > 项目 project.json 的 contract_version > current
+EOF
+    return 0
+}
+
+[ $# -ge 1 ] || { cmd_help; exit 2; }
+
+sub="$1"; shift
+case "$sub" in
+    install)  cmd_install "$@" ;;
+    ls-remote) cmd_ls_remote "$@" ;;
+    remote)   cmd_remote "$@" ;;
+    ls|list)  cmd_ls ;;
+    use)      cmd_use "$@" ;;
+    current)
+        if [ -e "$CURRENT" ]; then basename "$(readlink "$CURRENT")"; else
+            say "（未设置 current）"; exit 1
+        fi ;;
+    which)    cmd_which ;;
+    doctor)   cmd_doctor ;;
+    help|-h|--help) cmd_help ;;
+    version)
+        # 静默：version 只该输出一个版本号，不该带提示
+        cli=$(AGENTC_QUIET=1 cmd_which) || exit 1
+        exec python3 "$cli" version ;;
+    *)
+        # 其余子命令透传
+        cli=$(cmd_which) || exit 1
+        exec python3 "$cli" "$sub" "$@"
+        ;;
+esac
