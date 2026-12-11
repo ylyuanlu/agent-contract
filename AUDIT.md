@@ -2,6 +2,10 @@
 
 > 这是**流程**，不是脚本。`cli.py audit` 只负责出清单，判定与执行由人做。
 > 判据见 CHARTER.md §4。
+>
+> **注意"由人做"指什么**：审计要判断的是"这条约束还该不该留"——这是决策，
+> 不是计算。`retest` 能给出数据（删掉它世界变不变差），但"该不该留"是判断，
+> 归人（或由人确认 agent 的判断）。清单的**收集**是机器做的，**判定**是人的。
 
 ## 何时做
 
@@ -14,16 +18,17 @@
 ### 1. 出清单
 
 ```bash
-python3 cli.py audit
+python3 $AC/cli.py audit
 ```
 
-输出四类：
+输出五类：
 
 | 类别 | 含义 | 处理方向 |
 |---|---|---|
 | 缺 `failure_mode` | 不知道违反会怎样 | 补失效模式，补不出就退役 |
 | 缺 `retirement_signal` | 永远删不掉 | 写清退役条件，写不出说明它可能只是偏好 |
-| 无 `enforcer` | 弱约束，靠自觉 | 连续两季无人违反即退役 |
+| 无 `enforcer` | 没有物理执行器 | 连续两季无人违反即退役 |
+| 缺 `trigger` | agent 不知道何时该读这条知识 | 补触发条件，否则等于没写 |
 | 知识已过期 | `expires` 已过 | 复核：更新 `expires` 或删除 |
 
 ### 2. 记录基线
@@ -31,7 +36,7 @@ python3 cli.py audit
 退役前记下当前的阻断数与警告数：
 
 ```bash
-python3 cli.py check --quiet | tail -1
+python3 $AC/cli.py check --quiet | tail -1
 ```
 
 ### 3. 逐条判定
@@ -50,8 +55,8 @@ python3 cli.py check --quiet | tail -1
 "这条删了会不会变差"不要靠想，跑一遍：
 
 ```bash
-python3 cli.py retest API-03         # 摘掉这条 → 跑 check → 自动恢复
-python3 cli.py retest API-03 --keep  # 确认无退化后保留删除（并重新投影）
+python3 $AC/cli.py retest API-03         # 摘掉这条 → 跑 check → 自动恢复
+python3 $AC/cli.py retest API-03 --keep  # 确认无退化后保留删除（并重新投影）
 ```
 
 输出三行：删除前的阻断/警告数、删除后的阻断/警告数、判定。
@@ -83,11 +88,11 @@ python3 cli.py retest API-03 --keep  # 确认无退化后保留删除（并重�
 
 未经删除测试就删规则，等于用直觉替代证据——这正是这套机制存在的理由。
 
-### 4 执行
+### 4. 执行
 
 ```
 删除规则块（或整个文件）
-  → cli.py check
+  → python3 $AC/cli.py check
   → 阻断数不得上升
   → 若上升，说明删错了：恢复，补充 failure_mode
 ```
@@ -98,7 +103,7 @@ python3 cli.py retest API-03 --keep  # 确认无退化后保留删除（并重�
 
 - 若删掉的是某条约束的唯一内容，整个文件一并删除
 - 若删掉的是 `knowledge/` 条目，检查是否有其它条目引用它
-- 重新 `cli.py project`，让加载点同步
+- 重新 `python3 $AC/cli.py project`，让加载点同步
 
 ## 常见错误
 
