@@ -15,7 +15,7 @@ SCHEMA_VERSION = "1.0"
 CONTRACT_VERSION = "2.0.0"
 
 # 契约层变更时递增。项目层在 project.json 里记录它依赖的版本，
-# 版本不匹配时 check 告警——L0 演进不该静默弄坏已有项目层。
+# 版本不匹配时 check 告警——契约层演进不该静默弄坏已有项目层。
 
 # 不参与约束校验的标题（目录、演进记录等结构性小节）
 STRUCTURAL_TITLES = {"目录", "演进记录", "references", "参考", "变更记录"}

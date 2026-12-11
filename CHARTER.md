@@ -256,6 +256,8 @@ agent-contract/
 ├── CHARTER.md              本文件：判据与格式的唯一来源
 ├── AUDIT.md                退役审计清单（流程，非脚本）
 ├── README.md               怎么用
+├── ROADMAP.md              实施路线、已知欠账、要跟踪的外部信号（不是判据）
+├── DECISIONS.md            架构决策记录：为什么这样选（不是判据）
 ├── cli.py                  唯一入口，九个子命令：
 │                               init / extract / check / project / query
 │                               audit / retest / protect / selfcheck
