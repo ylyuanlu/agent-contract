@@ -46,6 +46,11 @@ cases/<case-id>/
   否则会找不到 `check/` `core/`。
   **Windows 建软链要管理员或开发者模式**，建不出来时该用例判**跳过**——
   是本机环境限制，不是机制坏了。
+- `via-cp1252:<子命令>` —— 在非 UTF-8 的 locale 下调用（`-X utf8=0` +
+  `PYTHONIOENCODING=cp1252`）。stdout 是管道时 Python 按系统 locale 编码，
+  打印中文会抛 `UnicodeEncodeError`——命令不是失败，是根本没跑完。
+  这个伪命令把 CI 的 Windows 环境逼出来，让"输出编码"这条判据在每个平台上
+  都被验证，而不是只在恰好默认 UTF-8 的机器上通过。
 
 `steps` 只支持带参数的完整命令序列；`init` 需要目标目录，不适合放进用例，
 项目层骨架由 runner 按 `project.json` + 上述目录直接铺好。

@@ -281,6 +281,7 @@ agent-contract/
 ├── cli.py                  唯一入口，十个子命令：
 │                               init / extract / check / project / query
 │                               audit / retest / protect / selfcheck / version
+├── console.py              输出编码：把 stdout/stderr 切成 UTF-8（跨平台运行时基础设施）
 ├── installer.py            安装：快照到 <安装根>/versions/<版本>，配 PATH（幂等）
 ├── install.sh              安装的 POSIX 薄壳（sh）——逻辑全在 installer.py
 ├── install.cmd             安装的 Windows 薄壳（cmd）——逻辑全在 installer.py
@@ -319,6 +320,12 @@ agent-contract/
 `install.cmd`（cmd）都是薄壳，`shell/agentc` 与 `shell/agentc.cmd` 也是——
 壳里不许有逻辑，否则 Windows 上没有 `/bin/sh`，那份逻辑就等于不存在。
 路径基准也统一：事实与投影里的相对路径一律用 `/`，与平台无关。
+
+**输出基准也统一：所有入口的 stdout/stderr 一律 UTF-8。** stdout 是管道时
+Python 按**系统 locale 编码**输出（Windows 英文环境是 cp1252），打印中文会抛
+`UnicodeEncodeError`——命令不是失败，是根本没跑完。`console.py` 把这件事
+收在一处：每个入口在任何 print 之前调用它，且它同时设 `PYTHONIOENCODING`，
+让子进程（新解释器，各自按 locale 重新决定编码）也用 UTF-8。
 
 **版本目录名必须等于该份代码声明的版本。** `versions/2.8.0` 这个名字的全部意义是
 "这份代码的行为就是 2.8.0"；tag 与 `CONTRACT_VERSION` 对不上时，安装器直接拒绝。

@@ -28,8 +28,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "shell"))
+sys.path.insert(0, ROOT)
 
-import kit  # noqa: E402  路径要在 sys.path 设好之后才能 import
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
+import kit  # noqa: E402
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
+console.enable_utf8_output()
 
 
 HELP = """\
@@ -95,10 +100,10 @@ def install(opts):
         # 3) 快照到版本目录
         kit.snapshot(src, prefix, version, force=opts["force"])
 
-        # 4) 装 agentc。入口取**安装器自己**的 shell/，不是快照里的——
+        # 4) 装 agentc。入口取**安装器自己**的那份，不是快照里的——
         #    入口是版本无关的调度器，而历史版本的 shell/ 里没有 agentc.py，
         #    从快照取会让"首次就装历史版本"失败。
-        bin_dir = kit.install_launchers(os.path.join(ROOT, "shell"), prefix)
+        bin_dir = kit.install_launchers(ROOT, prefix)
         kit.say("==> 安装 agentc")
         kit.say("    %s" % bin_dir)
 

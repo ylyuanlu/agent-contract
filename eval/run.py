@@ -28,6 +28,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = os.path.join(ROOT, "cli.py")
 CASES_DIR = os.path.join(ROOT, "eval", "cases")
 
+sys.path.insert(0, ROOT)
+
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
+console.enable_utf8_output()
+
 # 步骤的"跳过"标记：不是退出码，是一个不会与真实退出码撞上的哨兵。
 # 用例在这台机器上跑不了（如 Windows 无权限建软链）时判它，
 # 不该判 FAIL——那会把"环境限制"记成"机制坏了"。
@@ -106,6 +113,8 @@ def run_steps(root, steps):
 
     步骤可以是命令，也可以是伪命令：
         "tamper:<相对路径>"  往文件末尾追加一行，用于制造手改事实的场景
+        "via-symlink:<子命令>"  经由软链入口调用
+        "via-cp1252:<子命令>"  在非 UTF-8 的 locale 下调用
     """
     out = []
     for step in steps:
@@ -136,6 +145,23 @@ def run_steps(root, steps):
                                   encoding="utf-8", errors="replace")
             out.append((proc.returncode, (proc.stdout or "") + (proc.stderr or "")))
             shutil.rmtree(link_dir, ignore_errors=True)
+            continue
+        if isinstance(step, str) and step.startswith("via-cp1252:"):
+            # 在非 UTF-8 的 locale 下调用。
+            #
+            # stdout 是管道时，Python 按**系统 locale 编码**输出。Windows 英文
+            # 环境是 cp1252，打印中文直接抛 UnicodeEncodeError——命令不是失败，
+            # 是根本没跑完。CI 的 Windows runner 就是这个情形。
+            #
+            # `-X utf8=0` 关掉 UTF-8 模式（官方 Python 默认就是关的；
+            # 部分发行版默认开），PYTHONIOENCODING 逼出 cp1252。
+            rel = step[len("via-cp1252:"):]
+            env = dict(os.environ)
+            env["PYTHONIOENCODING"] = "cp1252"
+            cmd = [sys.executable, "-X", "utf8=0", CLI] + (rel.split() if rel else [])
+            proc = subprocess.run(cmd, cwd=root, env=env, capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace")
+            out.append((proc.returncode, (proc.stdout or "") + (proc.stderr or "")))
             continue
         args = step.split() if isinstance(step, str) else list(step)
         cmd = [sys.executable, CLI] + args

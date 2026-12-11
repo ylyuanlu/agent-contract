@@ -51,6 +51,23 @@ jobs:
       - name: 安装与版本调度用例
         run: ${{ matrix.py }} eval/install_cases.py
 
+      # 非 UTF-8 的 locale 下也必须能跑。
+      #
+      # stdout 是管道时 Python 按系统 locale 编码输出，Windows 英文环境是
+      # cp1252，打印中文会抛 UnicodeEncodeError——命令不是失败，是根本没
+      # 跑完。这在每个平台上都要验：CI 的 Windows runner 就是这个情形，
+      # 而某些 Linux 发行版的 locale 也是非 UTF-8。
+      #
+      # `-X utf8=0` 关掉 UTF-8 模式（官方 Python 默认关，部分发行版默认开），
+      # PYTHONIOENCODING 逼出 cp1252。
+      #
+      # 环境变量走 env: 而不是 `VAR=value cmd` 前缀——后者是 bash 语法，
+      # Windows 默认的 pwsh 不认。
+      - name: 非 UTF-8 locale
+        env:
+          PYTHONIOENCODING: cp1252
+        run: ${{ matrix.py }} -X utf8=0 cli.py selfcheck
+
       # shell 语法检查只对有 sh 的平台有意义
       - name: shell 语法
         if: runner.os != 'Windows'

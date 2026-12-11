@@ -29,10 +29,15 @@ import subprocess
 import sys
 import tempfile
 
-# 装到 <安装根>/bin/ 后，kit.py 就在同目录——sys.path[0] 已经是它。
+# 装到 <安装根>/bin/ 后，kit.py 与 console.py 就在同目录。
+# 在仓里跑时它们分别在 shell/ 与仓根——kit.py 会把两处都放进 sys.path。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import kit  # noqa: E402  路径要在 sys.path 设好之后才能 import
+import console  # noqa: E402
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
+console.enable_utf8_output()
 
 ROOT = kit.launcher_root(__file__)
 VERSIONS = os.path.join(ROOT, "versions")

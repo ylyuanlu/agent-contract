@@ -277,6 +277,64 @@ Windows 的非 UTF-8 locale 下解不出中文输出，`UnicodeDecodeError` 会�
 
 ---
 
+## D9 输出编码：stdout 一律 UTF-8
+
+D8 做完之后 CI 的 Windows 档立刻红了——而且红的不是安装，是**每个入口**。
+
+### 现象
+
+```
+FAIL  windows-latest · py3.12
+      自检契约层（无技术栈标识 / 无领域概念）  ← 就崩在第一步
+```
+
+那一步其实**成功了**，只是崩在打印上：`UnicodeEncodeError: 'charmap'
+codec can't encode characters`。后面的步骤全被跳过。
+
+### 根因
+
+Python 写 stdout 时用的编码**取决于 stdout 是不是终端**：
+
+| stdout | 用的编码 |
+|---|---|
+| 终端 | locale 编码（Windows 英文环境 cp1252，中文环境 cp936） |
+| **管道 / 文件** | locale 编码——**但 CI 与重定向都是管道** |
+
+框架的输出是中文。locale 编码不了中文时，`print()` 直接抛异常，
+**命令不是失败，是根本没跑完**——后面该做的事一件都没做。
+
+影响面：7 个入口（`cli.py`、`core/extract.py`、`core/query.py`、
+`eval/run.py`、`eval/install_cases.py`、`installer.py`、`shell/agentc.py`），
+以及所有把输出重定向到文件的真实用户（`agentc check > out.txt` 一样崩）。
+
+### 现在的做法
+
+**`console.py` 一处收口**，每个入口在任何 `print` 之前调用它：
+
+1. `sys.stdout.reconfigure(encoding="utf-8", errors="replace")`
+2. `os.environ["PYTHONIOENCODING"] = "utf-8"`
+
+第 2 步不能省：`cli.py` 会 spawn `core/extract.py`、`core/query.py`，
+子进程是**新的解释器**，各自按 locale 重新决定编码——父进程改了没用。
+
+### 为什么不在 CI 里塞环境变量
+
+`PYTHONIOENCODING=utf-8` 加在 CI 的 `env:` 里，CI 会变绿，但**真实用户
+还坏着**。这条判据的分界是：**CI 通过不等于用户能用**。
+所以修在代码层，CI 只是验证它。
+
+### 顺带的一课
+
+本机为什么没发现？因为这台机器的 Python 开了 UTF-8 模式
+（`sys.flags.utf8_mode == 1`），默认就是 UTF-8。**官方 Python 默认是关的**——
+CI runner 上跑的就是关的那版。
+
+所以回归用例必须**显式复现 CI 的环境**，不能依赖本机默认值：
+`INST-03-non-utf8-locale` 用 `-X utf8=0` + `PYTHONIOENCODING=cp1252`
+把 locale 逼回 Windows 英文环境的样子。
+
+---
+
 ## 变更方式
 
 决策被推翻时，**追加新条目并标注废弃旧的**，不改写历史。

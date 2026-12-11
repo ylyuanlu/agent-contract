@@ -20,7 +20,11 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
 from core.context import build_context, load_facts  # noqa: E402
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
+console.enable_utf8_output()
 
 # 展示一条事实时优先取的标识字段，按顺序尝试。
 IDENT_FIELDS = ("path", "url", "name", "key", "file")

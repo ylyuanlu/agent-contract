@@ -1,0 +1,10 @@
+{
+  "id": "INST-03-non-utf8-locale",
+  "desc": "stdout 是管道且 locale 不是 UTF-8 时，输出中文不得崩（Windows CI 就是这个情形）",
+  "steps": ["via-cp1252:selfcheck"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["自检通过"],
+    "stdout_not_contains": ["UnicodeEncodeError", "Traceback"]
+  }
+}

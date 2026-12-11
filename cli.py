@@ -36,9 +36,15 @@ import time
 ROOT = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, ROOT)
 
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
+
 from core.context import (Report, block_id, block_spans, build_context,
                           content_files, iter_blocks, parse_fields,
                           read_text)  # noqa: E402
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩。
+# 必须在任何 print 之前做，且要连环境变量一起设——子进程是新解释器。
+console.enable_utf8_output()
 
 CONFIG_CANDIDATES = (
     os.path.join(".agent-contract", "project.json"),

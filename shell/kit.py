@@ -18,6 +18,21 @@ import subprocess
 import sys
 import tempfile
 
+# 输出编码工具在仓根（console.py）。本文件在仓里时位于 shell/，
+# 装好后位于 <安装根>/bin/——两种位置下它都不在同一个目录，
+# 所以两处都放进 sys.path：装好后 console.py 也被拷进 bin/，
+# 在仓里则从上一级（仓根）找到。
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (_HERE, os.path.dirname(_HERE)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩。
+# 本模块自己打印（say/die），所以自己负责——不该指望调用方记得调。
+console.enable_utf8_output()
+
 # 版本号只写在 core/context.py 的 CONTRACT_VERSION 一处。
 # 安装器与 agentc 都读它——不允许 tag / 文档 / 代码各写一份。
 VERSION_RE = re.compile(r'^CONTRACT_VERSION\s*=\s*"([^"]*)"', re.MULTILINE)
@@ -29,6 +44,7 @@ EXCLUDE_PATTERNS = ("*.pyc",)
 
 # 安装后 agentc 相关的文件名。装到 <安装根>/bin/ 下。
 # agentc.py 是唯一有逻辑的；agentc / agentc.cmd 是薄壳。
+# console.py 在仓根（见 install_launchers），单独拷。
 LAUNCHER_FILES = ("agentc.py", "kit.py", "agentc", "agentc.cmd")
 
 
@@ -321,27 +337,33 @@ def setup_path(bin_dir, no_path=False):
 
 # ---------------------------------------------------------------- 安装动作
 
-def install_launchers(shell_dir, root):
+def install_launchers(src_repo_root, root):
     """把入口装到 <安装根>/bin/。
 
-    shell_dir 是**安装器自己那份**代码的 shell/ 目录，不是被装的版本快照。
+    src_repo_root 是**安装器自己那份**代码的仓根，不是被装的版本快照。
     入口是版本无关的调度器——它要能调度任何已装版本，包括比它新的。
     从快照里取入口，会让"首次就装一个历史版本"直接失败：旧 tag 的
     shell/ 里没有 agentc.py。
 
-    入口有四份，但只有一份有逻辑：
+    入口有五份，但只有两份有逻辑：
         agentc.py    版本调度（唯一实现）
         kit.py       它依赖的共用零件
         agentc       POSIX 薄壳（sh）
         agentc.cmd   Windows 薄壳（cmd）
+        console.py   输出编码（契约层与安装层共用）
     """
     bin_dir = os.path.join(root, "bin")
     os.makedirs(bin_dir, exist_ok=True)
     for name in LAUNCHER_FILES:
-        src = os.path.join(shell_dir, name)
+        src = os.path.join(src_repo_root, "shell", name)
         if not os.path.isfile(src):
             die("安装器缺少 shell/%s" % name)
         shutil.copyfile(src, os.path.join(bin_dir, name))
+    # console.py 在仓根（契约层与安装层共用），装好后要跟入口同目录
+    console_src = os.path.join(src_repo_root, "console.py")
+    if not os.path.isfile(console_src):
+        die("安装器缺少 console.py")
+    shutil.copyfile(console_src, os.path.join(bin_dir, "console.py"))
     if os.name != "nt":
         os.chmod(os.path.join(bin_dir, "agentc"), 0o755)
         os.chmod(os.path.join(bin_dir, "agentc.py"), 0o755)

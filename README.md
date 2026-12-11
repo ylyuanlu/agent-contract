@@ -706,7 +706,7 @@ python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，�
 
 改了判据或加了检查模块，必须有对应用例。见 [eval/cases/README.md](eval/cases/README.md)。
 
-## 已实证的三处坑
+## 已实证的四处坑
 
 写抽取器时踩过，别重犯：
 
@@ -716,6 +716,9 @@ python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，�
 3. **事实里的路径必须用 `/`。** 事实层是要提交进 git 的：用系统分隔符，
    同一份代码在 Windows 上是 `src\api.py`、在 macOS 上是 `src/api.py`，
    两份事实会让漂移检查误报"内容变化"。
+4. **输出必须显式设成 UTF-8。** stdout 是管道时 Python 按系统 locale 编码
+   （Windows 英文环境是 cp1252），打印中文会抛 `UnicodeEncodeError`——
+   命令不是失败，是根本没跑完。`console.py` 收口这件事，每个入口都调它。
 
 ## 许可证
 

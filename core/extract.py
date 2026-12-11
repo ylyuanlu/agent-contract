@@ -21,7 +21,11 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
 from core.context import SCHEMA_VERSION, build_context  # noqa: E402
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
+console.enable_utf8_output()
 
 
 class ExtractError(Exception):

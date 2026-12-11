@@ -27,6 +27,13 @@ INSTALLER = os.path.join(ROOT, "installer.py")
 AGENTC = os.path.join(ROOT, "shell", "agentc.py")
 RESULTS = []
 
+sys.path.insert(0, ROOT)
+
+import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
+
+# 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
+console.enable_utf8_output()
+
 
 def _run(cmd, cwd=None, env=None):
     """跑一条命令。输出按 UTF-8 解码（不按系统 locale，见 kit.run 的理由）。"""
