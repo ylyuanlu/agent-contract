@@ -1,0 +1,36 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    name: py${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.8 是最低要求（install.sh 会检查），3.12 是当前主流
+        python: ["3.8", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: 自检契约层（无技术栈标识 / 无领域概念）
+        run: python3 cli.py selfcheck
+
+      - name: 判据用例
+        run: python3 eval/run.py
+
+      - name: 安装与版本调度用例
+        run: python3 eval/install_cases.py
+
+      - name: shell 语法
+        run: |
+          sh -n install.sh
+          sh -n shell/agentc

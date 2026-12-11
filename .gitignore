@@ -4,3 +4,7 @@ __pycache__/
 
 # 评估用例跑出来的临时目录
 eval/.tmp/
+
+# 本仓自身被 agent 工作产生的加载点与截图，不属于框架内容
+.trae/
+.screenshots/
