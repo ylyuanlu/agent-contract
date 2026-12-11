@@ -220,6 +220,63 @@ agent 行为异常时，要能直接看到原始输入、原始参数、原始�
 
 ---
 
+## D8 跨平台：逻辑一份，薄壳若干
+
+安装与版本调度原先是纯 POSIX shell（`install.sh` + `shell/agentc`）。
+这套东西在 Windows 上**装都装不上**，有三个各自独立的硬伤：
+
+| 原写法 | Windows 上为什么死 |
+|---|---|
+| `ln -s` 建 `current` 指针 | 建软链要管理员或开发者模式 |
+| 只认 `python3` | Windows 上是 `python` / `py -3` |
+| 往 `~/.zshrc` 写 PATH | Windows 没有 rc 文件，PATH 是环境变量 |
+
+### 被放弃的方案
+
+**保留 shell 为主，另写一套 PowerShell。** 改动小、macOS 侧零风险。
+放弃它的理由是它制造了第二个实现：同样的版本解析、同一份状态文件格式、
+同一套错误文案要写两遍，然后各写一份、各漂一份。nvm 就是这样——
+`nvm.sh`（bash）与 `nvm-windows`（另一个项目、Go 重写）是两套独立实现。
+
+### 现在的做法
+
+**逻辑只有一份，平台差异只在薄壳里。**
+
+- `installer.py` + `shell/agentc.py`：全部逻辑，纯 Python，零第三方依赖
+- `shell/kit.py`：两者共用的零件（复制/版本/克隆/PATH/状态文件）
+- `install.sh` / `install.cmd`、`shell/agentc` / `shell/agentc.cmd`：薄壳，**没有逻辑**
+
+壳只做一件事：找到 python 并转发。所以 Windows 上跑的是同一段代码，
+不是"照着 Windows 重写一遍"。
+
+三处平台差异被显式承认，而不是被绕过去：
+
+| 差异 | 各自的做法 |
+|---|---|
+| 没有 `/bin/sh` | 薄壳：`sh` 一个、`cmd` 一个 |
+| 建软链要特权 | `current` 改成**文本文件**，内容就是版本号（nvm 的 alias 就是这么做的） |
+| PATH 不是 rc 文件 | Windows 写**用户级 PATH 环境变量**（uv 的做法） |
+
+### 顺带定下的两条规矩
+
+**事实与投影里的相对路径一律用 `/`。** 事实层是要提交进 git 的——
+用系统分隔符，同一份代码在 Windows 上是 `src\api.py`、在 macOS 上是
+`src/api.py`，两份事实会让漂移检查误报"内容变化"。路径是路径，不是文件名。
+
+**subprocess 一律按 UTF-8 解码。** `text=True` 的默认行为走系统 locale，
+Windows 的非 UTF-8 locale 下解不出中文输出，`UnicodeDecodeError` 会让
+整个检查崩在读结果这一步——比"解出一堆乱码"严重得多。
+
+### 代价
+
+多两个薄壳文件、多一个 `kit.py`；`.cmd` 文件必须**只用 ASCII**
+（cmd.exe 按控制台代码页读它，非 ASCII 字节会变成乱命令）；
+`eval/install_cases.py` 改成直接调 Python 实现、不再依赖 `sh`。
+
+换来的是：Windows 用户装得上、跑得动，CI 能在三个平台上验证同一份逻辑。
+
+---
+
 ## 变更方式
 
 决策被推翻时，**追加新条目并标注废弃旧的**，不改写历史。

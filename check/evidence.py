@@ -54,13 +54,15 @@ def _normalize_class(cls):
     return cls
 
 def resolve_pointer(ctx, ptr, classes, strict=True):
-    """校验单个指针。有效返回 None，否则返回 (级别, 说明)。
+    r"""校验单个指针。有效返回 None，否则返回 (级别, 说明)。
 
     级别 ∈ {"fail", "warn", "skip"}。
     strict=True（约束）：写法不认识即 fail——作者写错了指针格式。
     strict=False（知识）：写法不认识即 skip——source 允许是事故单、提交号、
     自由文本，不该因为不是指针就报问题。
-    指针里不带任何技术栈后缀白名单——路径只按"是否含 /"来识别，换语言不会漏检。
+    指针里不带任何技术栈后缀白名单——路径只按"是否含路径分隔符"来识别，
+    换语言不会漏检。分隔符认 "/" 与 "\" 两种：Windows 上写出来的路径
+    带反斜杠，只认 "/" 会把一个真实指针当成类名，误判成"格式不认识"。
     """
     ptr = ptr.strip()
     if not ptr:
@@ -74,14 +76,15 @@ def resolve_pointer(ctx, ptr, classes, strict=True):
         return ("skip", "外部链接，不校验")
 
     # 1) 事实文件引用
-    if ptr.startswith("facts/"):
-        rel = ptr.split("#")[0][len("facts/"):]
+    if ptr.startswith("facts/") or ptr.startswith("facts\\"):
+        rel = ptr.split("#")[0]
+        rel = rel[len("facts/"):] if rel.startswith("facts/") else rel[len("facts\\"):]
         if not os.path.isfile(os.path.join(ctx["facts_dir"], rel)):
             return ("fail", "指向不存在的事实文件 %s" % ptr)
         return None
 
     # 2) 源文件引用：只看有没有路径分隔符，不猜后缀
-    if "/" in ptr:
+    if "/" in ptr or "\\" in ptr:
         rel = ptr.split("#")[0].split(":")[0]
         if not os.path.exists(os.path.join(ctx["project_root"], rel)):
             return ("fail", "指向不存在的文件 %s" % ptr)

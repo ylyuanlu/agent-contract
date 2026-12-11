@@ -1,0 +1,12 @@
+# 换行符按文件类型固定——跨平台项目必须显式声明，不能靠各人机器的设置。
+#
+# *.cmd 是 cmd 批处理：Windows 上按 CRLF 写最稳（尤其 goto 标签）。
+# *.sh 是 POSIX shell：必须 LF，CRLF 会让 sh 报 "not found"。
+* text=auto
+
+*.cmd text eol=crlf
+*.sh  text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf
+*.json text eol=lf
+*.yml text eol=lf

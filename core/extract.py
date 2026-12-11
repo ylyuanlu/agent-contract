@@ -9,7 +9,7 @@
 事实层只有本文件（及其调用的抽取器）能写。见 CHARTER.md §6。
 
 用法：
-    python3 core/extract.py <project.json>
+    python core/extract.py <project.json>
 """
 
 import importlib
@@ -75,11 +75,18 @@ class Context:
                     yield os.path.join(dirpath, fn)
 
     def rel(self, path):
-        """转成相对项目根的路径（事实里存相对路径，保证可移植）。"""
+        """转成相对项目根的路径（事实里存相对路径，保证可移植）。
+
+        分隔符统一成 `/`：事实层是要提交进 git 的，同一份代码在 Windows
+        上算出来是 `src\\api.py`、在 macOS 上是 `src/api.py`——两份事实
+        会让漂移检查误报"内容变化"。事实里存的是路径，不是文件名，
+        用与平台无关的写法才对。
+        """
         try:
-            return os.path.relpath(path, self.project_root)
+            rel = os.path.relpath(path, self.project_root)
         except ValueError:
             return path
+        return rel.replace(os.sep, "/")
 
     def warn(self, msg):
         self.warnings.append(msg)
@@ -185,7 +192,7 @@ def write_doc(facts_dir, doc, name_hint):
 
 def main():
     if len(sys.argv) < 2:
-        print("用法: python3 core/extract.py <project.json>")
+        print("用法: python core/extract.py <project.json>")
         return 2
 
     ctx_cfg = build_context(sys.argv[1])

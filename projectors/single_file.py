@@ -52,7 +52,9 @@ def outputs(ctx, opts):
             if not fn.endswith(ext) or fn in skip:
                 continue
             src_abs = os.path.join(d, fn)
-            src_rel = src_abs[len(cfg_dir) + 1:]
+            # 相对路径统一用 /：entry_map 的键写的是 "rules/_entry.md"，
+            # Windows 上拼出来的会是 "rules\_entry.md"，对不上。
+            src_rel = os.path.relpath(src_abs, cfg_dir).replace(os.sep, "/")
             if src_rel not in entry_map and is_skipped(fn, ctx.get("rule_files_skip")):
                 continue
             files.append(src_abs)

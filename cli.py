@@ -3,17 +3,20 @@
 """
 agent-contract 唯一入口。
 
-    python3 cli.py init   <目标目录>        从 template/ 生成空项目层
-    python3 cli.py extract [project.json]   抽取事实
-    python3 cli.py check   [project.json]   门禁校验（gate/evidence/drift/contract/projection/budget）
-                              [--skip a,b]   跳过指定检查模块
-    python3 cli.py project [project.json]   真源 → agent 加载点
-    python3 cli.py query   <子命令> [参数]   按需查事实
-    python3 cli.py audit   [project.json]   退役审计（只出清单，不改文件）
-    python3 cli.py retest  <约束ID> [配置]   删除测试：摘掉一条约束，跑 check 看是否退化
-    python3 cli.py protect [配置]            记录受保护路径基线
-    python3 cli.py selfcheck                自检契约层自身（无技术栈标识）
-    python3 cli.py version                  打印契约层版本（安装器以此为准）
+    python cli.py init   <目标目录>        从 template/ 生成空项目层
+    python cli.py extract [project.json]   抽取事实
+    python cli.py check   [project.json]   门禁校验（gate/evidence/drift/contract/projection/budget）
+                             [--skip a,b]   跳过指定检查模块
+    python cli.py project [project.json]   真源 → agent 加载点
+    python cli.py query   <子命令> [参数]   按需查事实
+    python cli.py audit   [project.json]   退役审计（只出清单，不改文件）
+    python cli.py retest  <约束ID> [配置]   删除测试：摘掉一条约束，跑 check 看是否退化
+    python cli.py protect [配置]            记录受保护路径基线
+    python cli.py selfcheck                自检契约层自身（无技术栈标识）
+    python cli.py version                  打印契约层版本（安装器以此为准）
+
+上面写的是 `python`——Windows 上它是这个命令名，POSIX 上是 `python3`，
+两个名字都装得上。
 
 未给配置时按序查找：.agent-contract/project.json、agent.config.json、project.json。
 """
@@ -350,7 +353,11 @@ def _run_check(cfg, skip=()):
     cmd = [sys.executable, os.path.join(ROOT, "cli.py"), "check", cfg, "--quiet"]
     if skip:
         cmd.append("--skip=" + ",".join(skip))
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    # 固定按 UTF-8 解码：不用 text=True 的默认行为（走系统 locale），
+    # 否则 Windows 的非 UTF-8 locale 下解不出中文输出，会抛
+    # UnicodeDecodeError——删除测试直接崩在读结果这一步。
+    proc = subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
     ctx = build_context(cfg)
     report = _read_report(ctx)
     if report is None:

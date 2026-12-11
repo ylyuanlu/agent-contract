@@ -281,8 +281,14 @@ agent-contract/
 ├── cli.py                  唯一入口，十个子命令：
 │                               init / extract / check / project / query
 │                               audit / retest / protect / selfcheck / version
-├── install.sh              安装：快照到 <安装根>/versions/<版本>，写入 PATH（幂等）
-├── shell/agentc            版本调度入口：按项目 contract_version 选版本，再透传 cli.py
+├── installer.py            安装：快照到 <安装根>/versions/<版本>，配 PATH（幂等）
+├── install.sh              安装的 POSIX 薄壳（sh）——逻辑全在 installer.py
+├── install.cmd             安装的 Windows 薄壳（cmd）——逻辑全在 installer.py
+├── shell/                  版本调度入口
+│   ├── agentc.py           唯一实现：按项目 contract_version 选版本，再透传 cli.py
+│   ├── kit.py              安装与调度共用的零件（复制/版本/克隆/PATH/状态文件）
+│   ├── agentc              POSIX 薄壳（sh）
+│   └── agentc.cmd          Windows 薄壳（cmd）
 ├── core/                   机制：不认项目、不认技术栈、不认领域
 │   ├── context.py          上下文、报告、事实加载、文件清单规则、约束索引
 │   ├── extract.py          调度抽取器，产出统一事实
@@ -304,10 +310,15 @@ agent-contract/
 ```
 
 **安装与版本调度不属于契约层判据**，它只是让框架能被多个项目共用：
-`install.sh` 把一份 clone（某个 tag / 分支 / 提交）快照成不可变版本目录，
-`shell/agentc` 按项目声明的 `contract_version` 选版本。版本号只写在
+`installer.py` 把一份 clone（某个 tag / 分支 / 提交）快照成不可变版本目录，
+`shell/agentc.py` 按项目声明的 `contract_version` 选版本。版本号只写在
 `core/context.py` 的 `CONTRACT_VERSION` 一处，由 `cli.py version` 输出，
 安装器与 `agentc` 都读它——**不允许 tag / 文档 / 代码三处各写一份**。
+
+**安装与调度的逻辑只有一份，平台差异只在薄壳里。** `install.sh`（sh）与
+`install.cmd`（cmd）都是薄壳，`shell/agentc` 与 `shell/agentc.cmd` 也是——
+壳里不许有逻辑，否则 Windows 上没有 `/bin/sh`，那份逻辑就等于不存在。
+路径基准也统一：事实与投影里的相对路径一律用 `/`，与平台无关。
 
 **版本目录名必须等于该份代码声明的版本。** `versions/2.8.0` 这个名字的全部意义是
 "这份代码的行为就是 2.8.0"；tag 与 `CONTRACT_VERSION` 对不上时，安装器直接拒绝。

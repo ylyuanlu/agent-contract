@@ -7,26 +7,62 @@
 版本调度、硬失败、幂等。它们需要真实落盘（装到临时目录），所以与
 eval/run.py 的用例分开跑——后者用的是轻量的 fixture 项目。
 
-运行：python3 eval/install_cases.py [--only <片段>]
+运行：python eval/install_cases.py [--only <片段>]
+
+跨平台：这里**不调 shell**。安装与调度都直接用 Python 实现
+（installer.py / shell/agentc.py），因为 Windows 上没有 sh，
+依赖 sh 的用例在那边根本跑不起来。
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+INSTALLER = os.path.join(ROOT, "installer.py")
+AGENTC = os.path.join(ROOT, "shell", "agentc.py")
 RESULTS = []
 
 
 def _run(cmd, cwd=None, env=None):
+    """跑一条命令。输出按 UTF-8 解码（不按系统 locale，见 kit.run 的理由）。"""
     e = dict(os.environ)
     if env:
         e.update(env)
-    p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True, text=True)
+    p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def _norm(text):
+    """把路径分隔符统一成 /，让断言与平台无关。
+
+    agentc which 打印的是真实路径，Windows 上是 `versions\\2.0.0\\cli.py`。
+    断言里若写死 `versions/2.0.0`，就只在 POSIX 上成立。
+    """
+    return text.replace("\\", "/")
+
+
+def _install(home, version, extra=None):
+    """装一个版本到 home。"""
+    cmd = [sys.executable, INSTALLER, "--prefix", home, "--no-path",
+           "--version", version]
+    if extra:
+        cmd.extend(extra)
+    return _run(cmd, cwd=ROOT)
+
+
+def _agentc(home, args, cwd=None, env=None):
+    """用装好的 agentc 跑一条子命令。"""
+    e = {"AC_HOME": home}
+    if env:
+        e.update(env)
+    return _run([sys.executable, os.path.join(home, "bin", "agentc.py")] + args,
+                cwd=cwd, env=e)
 
 
 def case_version_resolution():
@@ -36,14 +72,12 @@ def case_version_resolution():
 
     # 装两个版本：2.0.0 与 2.1.0
     for v in ("2.0.0", "2.1.0"):
-        code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                          "--no-path", "--version", v], cwd=ROOT)
+        code, out = _install(home, v)
         if code != 0:
             return "安装 %s 失败：%s" % (v, out)
 
     # 全局切到 2.1.0
-    code, out = _run([os.path.join(home, "bin", "agentc"), "use", "2.1.0"],
-                     env={"AC_HOME": home})
+    code, out = _agentc(home, ["use", "2.1.0"])
     if code != 0:
         return "use 失败：%s" % out
 
@@ -54,11 +88,10 @@ def case_version_resolution():
               "w", encoding="utf-8") as f:
         json.dump({"contract_version": "2.0.0", "root": ".."}, f)
 
-    code, out = _run([os.path.join(home, "bin", "agentc"), "which"],
-                     cwd=proj, env={"AC_HOME": home})
+    code, out = _agentc(home, ["which"], cwd=proj)
     if code != 0:
         return "which 失败：%s" % out
-    if "versions/2.0.0" not in out:
+    if "versions/2.0.0" not in _norm(out):
         return "应按项目声明选 2.0.0（current 是 2.1.0），实际：%s" % out.strip()
 
     shutil.rmtree(tmp, ignore_errors=True)
@@ -69,8 +102,7 @@ def case_hard_fail_missing_version():
     """项目声明没装的版本时必须硬失败，不得回退到 current。"""
     tmp = tempfile.mkdtemp(prefix="ac-inst-")
     home = os.path.join(tmp, "ac")
-    code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                      "--no-path", "--version", "2.0.0"], cwd=ROOT)
+    code, out = _install(home, "2.0.0")
     if code != 0:
         return "安装失败：%s" % out
 
@@ -80,13 +112,12 @@ def case_hard_fail_missing_version():
               "w", encoding="utf-8") as f:
         json.dump({"contract_version": "9.9.9", "root": ".."}, f)
 
-    code, out = _run([os.path.join(home, "bin", "agentc"), "which"],
-                     cwd=proj, env={"AC_HOME": home})
+    code, out = _agentc(home, ["which"], cwd=proj)
     if code == 0:
         return "应硬失败，实际退出码 0：%s" % out.strip()
     if "未安装" not in out:
         return "报错应说明该版本未安装，实际：%s" % out.strip()
-    if "versions/2.0.0" in out:
+    if "versions/2.0.0" in _norm(out):
         return "不得回退到已安装版本，实际输出了：%s" % out.strip()
 
     shutil.rmtree(tmp, ignore_errors=True)
@@ -98,8 +129,7 @@ def case_env_overrides_project():
     tmp = tempfile.mkdtemp(prefix="ac-inst-")
     home = os.path.join(tmp, "ac")
     for v in ("2.0.0", "2.1.0"):
-        code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                          "--no-path", "--version", v], cwd=ROOT)
+        code, out = _install(home, v)
         if code != 0:
             return "安装 %s 失败：%s" % (v, out)
 
@@ -110,12 +140,11 @@ def case_env_overrides_project():
         json.dump({"contract_version": "2.0.0", "root": ".."}, f)
 
     # 在任意目录、用环境变量指定 2.1.0
-    code, out = _run([os.path.join(home, "bin", "agentc"), "which"],
-                     cwd=tmp, env={"AC_HOME": home,
-                                   "AC_CONTRACT_VERSION": "2.1.0"})
+    code, out = _agentc(home, ["which"], cwd=tmp,
+                        env={"AC_CONTRACT_VERSION": "2.1.0"})
     if code != 0:
         return "which 失败：%s" % out
-    if "versions/2.1.0" not in out:
+    if "versions/2.1.0" not in _norm(out):
         return "应按环境变量选 2.1.0，实际：%s" % out.strip()
 
     shutil.rmtree(tmp, ignore_errors=True)
@@ -126,18 +155,15 @@ def case_install_idempotent():
     """重复安装同一版本不得破坏已有安装。"""
     tmp = tempfile.mkdtemp(prefix="ac-inst-")
     home = os.path.join(tmp, "ac")
-    cmd = [os.path.join(ROOT, "install.sh"), "--prefix", home,
-           "--no-path", "--version", "2.0.0"]
-    code, out = _run(cmd, cwd=ROOT)
+    code, out = _install(home, "2.0.0")
     if code != 0:
         return "首次安装失败：%s" % out
-    code, out = _run(cmd, cwd=ROOT)
+    code, out = _install(home, "2.0.0")
     if code != 0:
         return "重复安装应成功（幂等），实际失败：%s" % out
     if not os.path.isfile(os.path.join(home, "versions", "2.0.0", "cli.py")):
         return "重复安装后 cli.py 不见了"
-    code, out = _run([os.path.join(home, "bin", "agentc"), "version"],
-                     env={"AC_HOME": home})
+    code, out = _agentc(home, ["version"])
     if code != 0 or not out.strip():
         return "安装后 version 不可用：%s" % out
     shutil.rmtree(tmp, ignore_errors=True)
@@ -160,9 +186,8 @@ def _make_repo(tmp, versions):
     _run(["git", "init", "-q", "."], cwd=src)
     for tag, ver in versions:
         text = open(ctx_py, encoding="utf-8").read()
-        import re as _re
-        text = _re.sub(r'^CONTRACT_VERSION = "[^"]*"',
-                       'CONTRACT_VERSION = "%s"' % ver, text, count=1, flags=_re.M)
+        text = re.sub(r'^CONTRACT_VERSION = "[^"]*"',
+                      'CONTRACT_VERSION = "%s"' % ver, text, count=1, flags=re.M)
         with open(ctx_py, "w", encoding="utf-8") as f:
             f.write(text)
         _run(["git", "add", "-A"], cwd=src, env=env)
@@ -177,8 +202,8 @@ def case_install_history_ref():
     repo = _make_repo(tmp, [("v2.8.0", "2.8.0"), ("v3.0.0", "3.0.0")])
     home = os.path.join(tmp, "ac")
 
-    code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                      "--no-path", "--from-git", repo, "--ref", "v2.8.0"], cwd=ROOT)
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo, "--ref", "v2.8.0"], cwd=ROOT)
     if code != 0:
         return "安装 v2.8.0 失败：%s" % out
     if not os.path.isfile(os.path.join(home, "versions", "2.8.0", "cli.py")):
@@ -187,8 +212,7 @@ def case_install_history_ref():
     if os.path.exists(os.path.join(home, "versions", "3.0.0")):
         return "装成了 HEAD（3.0.0），--ref 没生效"
 
-    code, out = _run([os.path.join(home, "bin", "agentc"), "version"],
-                     env={"AC_HOME": home})
+    code, out = _agentc(home, ["version"])
     if out.strip() != "2.8.0":
         return "安装后的版本应为 2.8.0，实际：%s" % out.strip()
 
@@ -202,8 +226,8 @@ def case_reject_bad_tag():
     repo = _make_repo(tmp, [("v9.9.9", "3.0.0")])   # 故意让 tag 与版本不符
     home = os.path.join(tmp, "ac")
 
-    code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                      "--no-path", "--from-git", repo, "--ref", "v9.9.9"], cwd=ROOT)
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo, "--ref", "v9.9.9"], cwd=ROOT)
     if code == 0:
         return "应拒绝安装，实际成功：%s" % out
     if "不一致" not in out:
@@ -220,14 +244,13 @@ def case_remote_ls():
     tmp = tempfile.mkdtemp(prefix="ac-inst-")
     repo = _make_repo(tmp, [("v2.8.0", "2.8.0"), ("v3.0.0", "3.0.0")])
     home = os.path.join(tmp, "ac")
-    code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                      "--no-path", "--version", "2.0.0"], cwd=ROOT)
+    code, out = _install(home, "2.0.0")
     if code != 0:
         return "安装失败：%s" % out
 
     # 用源码里的 agentc，避免依赖已安装快照
-    code, out = _run(["sh", os.path.join(ROOT, "shell", "agentc"), "ls-remote", repo],
-                     env={"AC_HOME": home})
+    code, out = _run([sys.executable, AGENTC, "ls-remote", repo],
+                      env={"AC_HOME": home})
     if code != 0:
         return "ls-remote 失败：%s" % out
     for t in ("v2.8.0", "v3.0.0"):
@@ -243,27 +266,153 @@ def case_install_by_version_only():
     tmp = tempfile.mkdtemp(prefix="ac-inst-")
     repo = _make_repo(tmp, [("v2.8.0", "2.8.0"), ("v3.0.0", "3.0.0")])
     home = os.path.join(tmp, "ac")
-    agentc = ["sh", os.path.join(ROOT, "shell", "agentc")]
     env = {"AC_HOME": home}
 
-    # 用一个空的安装根，先让 install.sh 记录远端
-    code, out = _run([os.path.join(ROOT, "install.sh"), "--prefix", home,
-                      "--no-path", "--from-git", repo], cwd=ROOT)
+    # 用一个空的安装根，先让安装器记录远端
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo], cwd=ROOT)
     if code != 0:
-        return "install.sh 失败：%s" % out
+        return "安装器失败：%s" % out
 
     # 关键：只给版本号，地址从配置里取
-    code, out = _run(agentc + ["install", "2.8.0"], env=env)
+    code, out = _run([sys.executable, os.path.join(home, "bin", "agentc.py"),
+                      "install", "2.8.0"], env=env)
     if code != 0:
         return "agentc install 2.8.0 失败：%s" % out
     if not os.path.isfile(os.path.join(home, "versions", "2.8.0", "cli.py")):
-        return "应装成 versions/2.8.0，实际：%s" % os.listdir(
+        return "应装成 versions/2.8.0，实际目录：%s" % os.listdir(
             os.path.join(home, "versions"))
 
     # 写 v2.8.0 也要能装（同一个 tag 的两种写法）
-    code, out = _run(agentc + ["install", "v2.8.0", "--force"], env=env)
+    code, out = _run([sys.executable, os.path.join(home, "bin", "agentc.py"),
+                      "install", "v2.8.0", "--force"], env=env)
     if code != 0:
         return "agentc install v2.8.0 失败：%s" % out
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_current_is_text_file():
+    """current 指针必须是文本文件，不是符号链接。
+
+    Windows 建软链要管理员/开发者模式——用软链做版本指针，等于
+    Windows 用户装不上。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    home = os.path.join(tmp, "ac")
+    code, out = _install(home, "2.0.0")
+    if code != 0:
+        return "安装失败：%s" % out
+
+    cur = os.path.join(home, "current")
+    if os.path.islink(cur):
+        return "current 不该是符号链接"
+    if not os.path.isfile(cur):
+        return "current 应该是普通文件"
+    with open(cur, encoding="utf-8") as f:
+        if f.read().strip() != "2.0.0":
+            return "current 内容应为版本号 2.0.0，实际：%r" % f.read().strip()
+
+    # 切换默认版本后，文本内容跟着变
+    code, out = _install(home, "2.1.0")
+    if code != 0:
+        return "安装 2.1.0 失败：%s" % out
+    code, out = _agentc(home, ["use", "2.1.0"])
+    if code != 0:
+        return "use 失败：%s" % out
+    with open(cur, encoding="utf-8") as f:
+        if f.read().strip() != "2.1.0":
+            return "use 之后 current 应为 2.1.0，实际：%r" % f.read().strip()
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_launchers_present():
+    """装完必须有两份入口：POSIX 薄壳与 Windows 薄壳。
+
+    少一份就意味着有一个平台装上了却跑不起来。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    home = os.path.join(tmp, "ac")
+    code, out = _install(home, "2.0.0")
+    if code != 0:
+        return "安装失败：%s" % out
+
+    for name in ("agentc.py", "agentc", "agentc.cmd", "kit.py"):
+        p = os.path.join(home, "bin", name)
+        if not os.path.isfile(p):
+            return "缺少入口文件：%s" % name
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_launcher_finds_own_root():
+    """入口必须认自己的安装根，不靠 AC_HOME。
+
+    装到 `--prefix <自定义目录>` 时，入口若只认 ~/.agent-contract，
+    就成了"装上了却用不了"——它在那里找不到任何版本。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    home = os.path.join(tmp, "ac")
+    code, out = _install(home, "2.0.0")
+    if code != 0:
+        return "安装失败：%s" % out
+
+    # 刻意不带 AC_HOME：入口只能靠自身位置认安装根
+    env = {k: v for k, v in os.environ.items() if k != "AC_HOME"}
+    p = subprocess.run([sys.executable, os.path.join(home, "bin", "agentc.py"),
+                        "doctor"], env=env, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    out = (p.stdout or "") + (p.stderr or "")
+    if p.returncode != 0:
+        return "doctor 失败：%s" % out.strip()
+    if "2.0.0" not in out:
+        return "入口没认出自己装的版本：%s" % out.strip()
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_install_legacy_source():
+    """首次安装就装一个"没有新入口文件"的旧代码，入口必须仍然装得上。
+
+    入口是版本无关的调度器，要从**安装器自己**的 shell/ 取，不能从被装的
+    快照里取——旧 tag 的 shell/ 里只有老 agentc，没有 agentc.py / kit.py。
+    否则"首次就装历史版本"会直接失败。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    repo = os.path.join(tmp, "repo")
+    shutil.copytree(ROOT, repo,
+                    ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc", ".tmp"))
+    # 模拟旧代码：shell/ 里只有老的 agentc
+    for name in ("agentc.py", "kit.py", "agentc.cmd"):
+        p = os.path.join(repo, "shell", name)
+        if os.path.exists(p):
+            os.remove(p)
+
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    _run(["git", "init", "-q", "."], cwd=repo)
+    _run(["git", "add", "-A"], cwd=repo, env=env)
+    _run(["git", "commit", "-qm", "legacy"], cwd=repo, env=env)
+
+    home = os.path.join(tmp, "ac")
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo], cwd=ROOT)
+    if code != 0:
+        return "从旧代码首次安装失败：%s" % out
+
+    for name in ("agentc.py", "kit.py"):
+        if not os.path.isfile(os.path.join(home, "bin", name)):
+            return "入口应取自安装器自己的 shell/，实际缺少 %s" % name
+
+    # 装完要真能用
+    code, out = _agentc(home, ["doctor"])
+    if code != 0:
+        return "装完 agentc doctor 不可用：%s" % out
 
     shutil.rmtree(tmp, ignore_errors=True)
     return None
@@ -278,6 +427,10 @@ CASES = [
     ("INSTALL-06-reject-bad-tag",    case_reject_bad_tag),
     ("INSTALL-07-ls-remote",         case_remote_ls),
     ("INSTALL-08-install-by-version", case_install_by_version_only),
+    ("INSTALL-09-current-text-file", case_current_is_text_file),
+    ("INSTALL-10-launchers-present", case_launchers_present),
+    ("INSTALL-11-launcher-own-root", case_launcher_finds_own_root),
+    ("INSTALL-12-legacy-source",     case_install_legacy_source),
 ]
 
 

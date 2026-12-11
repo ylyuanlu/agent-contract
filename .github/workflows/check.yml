@@ -6,18 +6,34 @@ on:
 
 jobs:
   check:
-    name: py${{ matrix.python }}
+    name: ${{ matrix.os }} · py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # 3.8 是 install.sh 声明的最低版本；ubuntu-latest(24.04) 已不再提供 3.8，
+        # 跨平台矩阵：安装与调度是 shell 起家的，不在三个平台上各跑一遍，
+        # 就等于默认"只有 macOS 上能用"。Windows 那一档还额外验证
+        # cmd 薄壳与 PATH 配置——那是 macOS 上测不到的部分。
+        #
+        # 3.8 是安装器声明的最低版本；ubuntu-latest(24.04) 已不再提供 3.8，
         # 所以这一档固定用 22.04。3.12 用 latest 跟踪当前主流。
+        #
+        # py 是解释器命令：Windows 上是 python（py -3 也行），
+        # POSIX 上是 python3。写进矩阵而不是运行时探测——
+        # 探测会受"这一步用哪个 shell"影响，跨平台结果不一致。
         include:
           - python: "3.8"
             os: ubuntu-22.04
+            py: python3
           - python: "3.12"
             os: ubuntu-latest
+            py: python3
+          - python: "3.12"
+            os: macos-latest
+            py: python3
+          - python: "3.12"
+            os: windows-latest
+            py: python
 
     steps:
       - uses: actions/checkout@v4
@@ -27,15 +43,41 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: 自检契约层（无技术栈标识 / 无领域概念）
-        run: python3 cli.py selfcheck
+        run: ${{ matrix.py }} cli.py selfcheck
 
       - name: 判据用例
-        run: python3 eval/run.py
+        run: ${{ matrix.py }} eval/run.py
 
       - name: 安装与版本调度用例
-        run: python3 eval/install_cases.py
+        run: ${{ matrix.py }} eval/install_cases.py
 
+      # shell 语法检查只对有 sh 的平台有意义
       - name: shell 语法
+        if: runner.os != 'Windows'
         run: |
           sh -n install.sh
           sh -n shell/agentc
+
+      # Windows 侧专有：cmd 薄壳要真能跑起来，且 PATH 写入要走通
+      - name: Windows 薄壳与 PATH
+        if: runner.os == 'Windows'
+        run: |
+          # 注意别用 $home —— PowerShell 里 $HOME 是保留的自动变量
+          $acHome = Join-Path $env:RUNNER_TEMP "ac"
+          # 装到临时目录（--no-path：先不动 CI 机器的用户 PATH）
+          python installer.py --prefix $acHome --no-path
+          # cmd 薄壳要能跑通
+          & (Join-Path $acHome "bin\agentc.cmd") doctor
+          if ($LASTEXITCODE -ne 0) { throw "agentc.cmd doctor 失败" }
+          # Windows 侧的 PATH 配置：写入用户级环境变量
+          python installer.py --prefix $acHome --force
+          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+          if ($userPath -notlike "*$acHome\bin*") {
+            throw "PATH 未写入用户环境变量"
+          }
+          # 再装一次：PATH 不能写第二遍
+          python installer.py --prefix $acHome --force
+          $userPath2 = [Environment]::GetEnvironmentVariable("Path", "User")
+          if (($userPath2 -split ";" | Where-Object { $_ -like "*$acHome\bin*" }).Count -ne 1) {
+            throw "PATH 写入不幂等"
+          }

@@ -7,11 +7,11 @@
 它只认事实的通用结构（kind / scope / items），不认任何一种具体事实的语义。
 
 用法：
-    python3 core/query.py <project.json> kinds                 # 有哪些事实种类
-    python3 core/query.py <project.json> items <kind> [scope]   # 列出某类事实
-    python3 core/query.py <project.json> find <kind> <片段>     # 在某类事实里找
-    python3 core/query.py <project.json> grep <关键词>           # 全文检索
-    python3 core/query.py <project.json> mismatch [n]           # 比对台账
+    python core/query.py <project.json> kinds                 # 有哪些事实种类
+    python core/query.py <project.json> items <kind> [scope]   # 列出某类事实
+    python core/query.py <project.json> find <kind> <片段>     # 在某类事实里找
+    python core/query.py <project.json> grep <关键词>           # 全文检索
+    python core/query.py <project.json> mismatch [n]           # 比对台账
 """
 
 import json

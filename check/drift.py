@@ -53,8 +53,12 @@ def run(ctx, rep):
     facts_dir = ctx["facts_dir"]
     before = _snapshot(facts_dir)
 
+    # 固定按 UTF-8 解码：不用 text=True 的默认行为（走系统 locale），
+    # 否则 Windows 的非 UTF-8 locale 下解不出中文输出，会抛
+    # UnicodeDecodeError——漂移检查直接崩在读结果这一步。
     r = subprocess.run([sys.executable, EXTRACT, ctx["config_path"]],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     if r.returncode != 0:
         rep.failed("[drift] 抽取器执行失败：%s"
                    % (r.stderr.strip() or r.stdout.strip())[:400])

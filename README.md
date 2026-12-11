@@ -4,26 +4,55 @@
 
 它解决四件事：agent 读到的事实凭什么可信、约束凭什么要遵守、谁来真的拦着违规、规则什么时候该删。
 
+[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)](#安装)
+[![shell](https://img.shields.io/badge/shell-bash%203.2%2B%20%7C%20PowerShell%205.1%2B-blue.svg)](#安装)
+[![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
 > 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)。
 
 **下文命令一律写作 `agentc <子命令>`**——装好之后它在 PATH 上。
-没装的话，用 `python3 <框架路径>/cli.py <子命令>`，两者等价。
+没装的话，用 `python <框架路径>/cli.py <子命令>`，两者等价（Windows 上是 `python`，
+POSIX 上是 `python3`，两个名字都认）。
 
 ## 安装
 
 框架是外部工具，**不 clone 进项目**。装成系统命令，之后所有项目都用同一个 `agentc`。
 
-**第一步必须先拿到仓库**——`install.sh` 和 `agentc` 都在仓库里，
-没有仓库就没有可执行的安装脚本，这一步绕不开：
+**第一步必须先拿到仓库**——安装脚本和 `agentc` 都在仓库里，
+没有仓库就没有可执行的安装脚本，这一步绕不开。
+
+### macOS / Linux
 
 ```bash
 git clone git@github.com:ylyuanlu/agent-contract.git ~/dev/agent-contract
 cd ~/dev/agent-contract && ./install.sh
 ```
 
-它做四件事：检查 python3 ≥ 3.8、把当前这份代码快照到 `~/.agent-contract/versions/<版本>/`、
-把 `shell/agentc` 拷成 `~/.agent-contract/bin/agentc`、往 `~/.zshrc` 里幂等追加一行 PATH。
+### Windows（PowerShell）
+
+```powershell
+git clone git@github.com:ylyuanlu/agent-contract.git $HOME\dev\agent-contract
+cd $HOME\dev\agent-contract
+.\install.cmd
+```
+
+### 不分平台的做法
+
+三个入口指向**同一份实现**（`installer.py`），薄壳里没有逻辑：
+
+| 入口 | 平台 | 说明 |
+|---|---|---|
+| `install.sh` | macOS / Linux | sh 薄壳 |
+| `install.cmd` | Windows | cmd 薄壳 |
+| `python installer.py` | 任意 | 实现本身 |
+
+安装做四件事：检查 python ≥ 3.8、把当前这份代码快照到 `~/.agent-contract/versions/<版本>/`、
+把入口装到 `~/.agent-contract/bin/`、把 PATH 配好。
+
+PATH 的配法按平台走：POSIX 幂等追加到你**已有的** shell 配置文件
+（`~/.zshrc` / `~/.bashrc` / fish 的 `config.fish`）；Windows 写**用户级 PATH 环境变量**
+（Windows 没有 rc 文件，PATH 就是环境变量）。两种配法都幂等，重复安装不会写第二遍。
 
 `agentc` 就是这样被造出来的：**它此前不存在**。装好之后才有 `agentc install`
 去装更多版本。
@@ -34,6 +63,8 @@ cd ~/dev/agent-contract && ./install.sh
 agentc doctor        # 检查安装状态与当前项目会选哪个版本
 agentc ls            # 已安装版本
 ```
+
+> Windows 上若提示找不到命令，是当前终端还没拿到新的 PATH——**新开一个终端**即可。
 
 ### 日常只有四个命令
 
@@ -67,7 +98,7 @@ agentc remote           # 看当前记的是哪个
 
 ### 版本怎么选
 
-`agentc` 不是指向某一版的软链，它按项目声明调度版本：
+`agentc` 按项目声明调度版本：
 
 | 顺序 | 来源 |
 |---|---|
@@ -667,19 +698,24 @@ python3 eval/run.py --list      # 列出用例
 python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，较慢）
 ```
 
+> Windows 上把 `python3` 换成 `python`（或 `py -3`）。
+
 `run.py` 的每个用例造一个最小项目层，触发一个机制，然后断言结果——断言基于
 **结构化校验报告**（`ledger/check-report.json`），不匹配终端文本。
 `install_cases.py` 测的是"装起来之后能不能用"：版本解析、未装版本硬失败、重复安装幂等。
 
 改了判据或加了检查模块，必须有对应用例。见 [eval/cases/README.md](eval/cases/README.md)。
 
-## 已实证的两处坑
+## 已实证的三处坑
 
 写抽取器时踩过，别重犯：
 
 1. **解析前必须去注释。** 否则会把注释掉的代码抽成事实（一次抽出过上百条假条目）。
 2. **契约比对必须归一化路径。** 不补前导斜杠会让所有调用被静默跳过，
    然后误报"完全一致"。
+3. **事实里的路径必须用 `/`。** 事实层是要提交进 git 的：用系统分隔符，
+   同一份代码在 Windows 上是 `src\api.py`、在 macOS 上是 `src/api.py`，
+   两份事实会让漂移检查误报"内容变化"。
 
 ## 许可证
 

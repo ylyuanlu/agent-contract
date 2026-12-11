@@ -1,6 +1,6 @@
 {
   "id": "INST-02-symlink-entry",
-  "desc": "经由软链入口调用时仍能定位 check/ 与 core/；安装后的 agentc 与 current 都是软链形态",
+  "desc": "经由软链入口调用时仍能定位 check/ 与 core/（Windows 建不了软链时判跳过）",
   "steps": ["via-symlink:selfcheck"],
   "expect": {
     "exit": 0,

@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+安装器 —— 把当前 clone（或远端仓）装成一个版本，并把 agentc 放上 PATH。
+
+**跨平台的做法只有一处：逻辑只有这一份**（本文件 + shell/kit.py），
+平台差异只体现在"怎么把 PATH 加进去"——POSIX 写 shell rc 文件，
+Windows 改用户级 PATH 环境变量。版本目录、远端记录、版本号校验这些
+逻辑在哪个平台上都跑同一段代码。
+
+用法：
+    python installer.py                       从当前目录安装
+    python installer.py --from-git <url>      从远端安装（默认分支 HEAD）
+    python installer.py --from-git <url> --ref v2.8.0
+                                             装历史版本：--ref 接受 tag / 分支 / 提交号
+    python installer.py --version <ver>       指定版本目录名（默认读该 ref 的 CONTRACT_VERSION）
+    python installer.py --force               覆盖已存在的同名版本
+    python installer.py --prefix <dir>        自定义安装根（默认 ~/.agent-contract）
+    python installer.py --no-path             只装文件，不改 PATH
+
+幂等：重复执行不会重复往 PATH 里加重复项。
+
+对应关系：install.sh（POSIX）/ install.cmd（Windows）都只是本文件的薄壳。
+"""
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(ROOT, "shell"))
+
+import kit  # noqa: E402  路径要在 sys.path 设好之后才能 import
+
+
+HELP = """\
+安装器 —— 把一份 clone 装成版本，并把 agentc 放上 PATH。
+
+用法：
+  installer.py                       从当前目录安装
+  installer.py --from-git <url>      从远端安装（默认分支 HEAD）
+  installer.py --from-git <url> --ref v2.8.0
+                                     装历史版本（tag / 分支 / 提交号）
+  installer.py --version <ver>       指定版本目录名
+  installer.py --force               覆盖已存在的同名版本
+  installer.py --prefix <dir>        自定义安装根（默认 ~/.agent-contract）
+  installer.py --no-path             只装文件，不改 PATH
+"""
+
+
+def parse_args(argv):
+    """解析命令行参数。返回 dict。"""
+    opts = {"from_git": "", "ref": "", "version": "", "prefix": "",
+            "force": False, "no_path": False}
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--from-git", "--ref", "--version", "--prefix"):
+            if i + 1 >= len(argv):
+                kit.die("%s 缺少参数" % a)
+            opts[a[2:].replace("-", "_")] = argv[i + 1]
+            i += 2
+        elif a == "--force":
+            opts["force"] = True
+            i += 1
+        elif a == "--no-path":
+            opts["no_path"] = True
+            i += 1
+        elif a in ("-h", "--help"):
+            print(HELP)
+            sys.exit(0)
+        else:
+            kit.die("未知参数：%s" % a)
+    return opts
+
+
+def install(opts):
+    prefix = opts["prefix"] or kit.install_root()
+    tmp = ""
+    try:
+        # 1) 定位源码
+        if opts["from_git"]:
+            src, tmp = kit.clone(opts["from_git"], opts["ref"])
+        else:
+            src = ROOT
+            if not os.path.isfile(os.path.join(src, "cli.py")):
+                kit.die("本目录不是 agent-contract 仓（找不到 cli.py）")
+
+        # 2) 版本号：以这份代码自己声明的为准
+        version = opts["version"] or kit.read_version(src)
+        if not kit.VERSION_FMT.match(version):
+            kit.die("读不到合法版本号（得到 '%s'）。请用 --version <x.y.z> 指定"
+                    % version)
+        kit.check_tag(opts["ref"], version)
+
+        # 3) 快照到版本目录
+        kit.snapshot(src, prefix, version, force=opts["force"])
+
+        # 4) 装 agentc。入口取**安装器自己**的 shell/，不是快照里的——
+        #    入口是版本无关的调度器，而历史版本的 shell/ 里没有 agentc.py，
+        #    从快照取会让"首次就装历史版本"失败。
+        bin_dir = kit.install_launchers(os.path.join(ROOT, "shell"), prefix)
+        kit.say("==> 安装 agentc")
+        kit.say("    %s" % bin_dir)
+
+        # 5) 默认版本：current 是**文本文件**，内容就是版本号。
+        #    不用符号链接——Windows 建链接要管理员/开发者模式，
+        #    而且链接指向目录时读它的方式在各平台上还不一样。
+        if kit.read_current(prefix):
+            kit.say("    默认版本保持为：%s" % kit.read_current(prefix))
+        else:
+            kit.write_current(prefix, version)
+            kit.say("    已设为默认版本：%s" % version)
+
+        # 6) 记住远端地址，之后 agentc install <版本> 就不用再给地址
+        remote = _remote_of(opts["from_git"], src)
+        if remote:
+            kit.write_remote(prefix, remote)
+            kit.say("    远端已记录：%s" % remote)
+
+        # 7) PATH
+        kit.setup_path(bin_dir, opts["no_path"])
+    finally:
+        if tmp:
+            import shutil
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    print("""
+安装完成。
+
+  新开一个终端，然后验证：        agentc doctor
+
+常用：
+  agentc ls           已安装版本
+  agentc use <ver>    切换默认版本
+  agentc check        在项目里跑门禁（版本由 project.json 决定）""")
+
+
+def _remote_of(from_git, src):
+    """这次安装该记下哪个远端地址。
+
+    --from-git 就记它；否则记当前仓的 origin。没有 origin 时记本地
+    路径——本地开发仍然可以装本地其它 tag。
+    """
+    if from_git:
+        return from_git
+    p = kit.run(["git", "-C", src, "remote", "get-url", "origin"])
+    if p is not None and p.returncode == 0:
+        url = (p.stdout or "").strip()
+        if url:
+            return url
+    return src
+
+
+def main(argv):
+    if sys.version_info < (3, 8):
+        kit.die("需要 python >= 3.8，当前 %s" % sys.version.split()[0])
+    install(parse_args(argv))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

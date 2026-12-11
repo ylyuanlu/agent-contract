@@ -42,8 +42,10 @@ cases/<case-id>/
 
 - `tamper:<相对路径>` —— 往文件末尾追加一行，用于制造"手改事实"的场景
 - `via-symlink:<子命令>` —— 把 `cli.py` 软链到临时目录再从那里调用。安装后的
-  `agentc` 与 `versions/<版本>/current` 都是软链形态，这个伪命令锁住"入口必须用
-  `realpath` 解析自身"，否则会找不到 `check/` `core/`
+  `agentc` 是软链形态，这个伪命令锁住"入口必须用 `realpath` 解析自身"，
+  否则会找不到 `check/` `core/`。
+  **Windows 建软链要管理员或开发者模式**，建不出来时该用例判**跳过**——
+  是本机环境限制，不是机制坏了。
 
 `steps` 只支持带参数的完整命令序列；`init` 需要目标目录，不适合放进用例，
 项目层骨架由 runner 按 `project.json` + 上述目录直接铺好。
@@ -81,7 +83,11 @@ python3 eval/run.py BAD-01     # 只跑某个用例
 python3 eval/install_cases.py  # 安装与版本调度（装到临时目录，较慢）
 ```
 
+> Windows 上把 `python3` 换成 `python`（或 `py -3`）。
+
 退出码非 0 表示有用例失败——CI 里应当直接拦住。
+**跳过（SKIP）不算失败**：某条用例在本机环境跑不了时判跳过，
+比如 Windows 建不了软链。把环境限制记成"机制坏了"是错的。
 
 `eval/run.py` 测的是"判据是否成立"；`eval/install_cases.py` 测的是
 "装起来之后能不能用"（版本解析、硬失败、幂等）。两者分开，因为后者要真实落盘。

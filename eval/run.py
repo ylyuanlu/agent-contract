@@ -6,9 +6,9 @@
 本文件属于契约层机制，**不得出现任何项目名或技术栈标识**。
 
 用法：
-    python3 eval/run.py                跑全部用例
-    python3 eval/run.py --list         列出用例
-    python3 eval/run.py CASE-ID ...    只跑指定用例
+    python eval/run.py                跑全部用例
+    python eval/run.py --list         列出用例
+    python eval/run.py CASE-ID ...    只跑指定用例
 
 退出码非 0 表示有用例失败。
 
@@ -27,6 +27,11 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = os.path.join(ROOT, "cli.py")
 CASES_DIR = os.path.join(ROOT, "eval", "cases")
+
+# 步骤的"跳过"标记：不是退出码，是一个不会与真实退出码撞上的哨兵。
+# 用例在这台机器上跑不了（如 Windows 无权限建软链）时判它，
+# 不该判 FAIL——那会把"环境限制"记成"机制坏了"。
+SKIP = "SKIP"
 
 
 def list_cases():
@@ -118,15 +123,24 @@ def run_steps(root, steps):
             rel = step[len("via-symlink:"):]
             link_dir = tempfile.mkdtemp(prefix="ac-link-")
             link = os.path.join(link_dir, "agentc")
-            os.symlink(CLI, link)
+            try:
+                os.symlink(CLI, link)
+            except (OSError, NotImplementedError) as e:
+                # Windows 建软链要管理员或开发者模式。建不出来不是用例失败，
+                # 是这台机器没权限——判 SKIP，不判 FAIL。
+                shutil.rmtree(link_dir, ignore_errors=True)
+                out.append((SKIP, "无法创建符号链接（%s）；本用例在本机跳过" % e))
+                continue
             cmd = [sys.executable, link] + (rel.split() if rel else [])
-            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+            proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
             out.append((proc.returncode, (proc.stdout or "") + (proc.stderr or "")))
             shutil.rmtree(link_dir, ignore_errors=True)
             continue
         args = step.split() if isinstance(step, str) else list(step)
         cmd = [sys.executable, CLI] + args
-        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace")
         out.append((proc.returncode, (proc.stdout or "") + (proc.stderr or "")))
     return out
 
@@ -159,6 +173,11 @@ def check_expect(case, steps_out, root):
     exp = case.get("expect") or {}
     errs = []
     last_code, last_out = steps_out[-1] if steps_out else (0, "")
+
+    # 步骤被跳过（本机环境不允许，如 Windows 无权限建软链）：
+    # 不是通过也不是失败——本机跑不了这条，用例在这台机器上不成立。
+    if last_code == SKIP:
+        return errs
 
     if "exit" in exp and last_code != exp["exit"]:
         errs.append("退出码应为 %s，实际 %s" % (exp["exit"], last_code))
@@ -225,19 +244,27 @@ def check_expect(case, steps_out, root):
 
 
 def run_case(cid, verbose=False):
-    """跑一个用例。返回 (是否通过, 失败原因列表)。"""
+    """跑一个用例。返回 (状态, 失败原因列表)。
+
+    状态 ∈ {"pass", "fail", "skip"}。skip = 本机环境跑不了这条
+    （如 Windows 建不了软链），既不算通过也不算失败。
+    """
     case = load_case(cid)
     workdir = tempfile.mkdtemp(prefix="aceval-")
     try:
         root, _layer = build_project(cid, case, workdir)
         steps_out = run_steps(root, case.get("steps") or ["check"])
+        last_code = steps_out[-1][0] if steps_out else 0
+        if last_code == SKIP:
+            reason = steps_out[-1][1] if steps_out else ""
+            return "skip", [reason]
         errs = check_expect(case, steps_out, root)
         if verbose and errs:
             print("---- 步骤输出 ----")
             for i, (code, out) in enumerate(steps_out):
-                print("[%d] exit=%d" % (i, code))
+                print("[%d] exit=%s" % (i, code))
                 print(out)
-        return (not errs), errs
+        return ("pass" if not errs else "fail"), errs
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -257,17 +284,22 @@ def main():
         print("没有可用用例")
         return 1
 
-    passed = failed = 0
+    passed = failed = skipped = 0
     for cid in cases:
         if not os.path.isdir(os.path.join(CASES_DIR, cid)):
             print("FAIL  %-28s 用例不存在" % cid)
             failed += 1
             continue
-        ok, errs = run_case(cid, verbose=verbose)
+        status, errs = run_case(cid, verbose=verbose)
         case = load_case(cid)
-        if ok:
+        if status == "pass":
             passed += 1
             print("PASS  %-28s %s" % (cid, case.get("desc", "")))
+        elif status == "skip":
+            skipped += 1
+            print("SKIP  %-28s %s" % (cid, case.get("desc", "")))
+            for e in errs:
+                print("        %s" % e)
         else:
             failed += 1
             print("FAIL  %-28s %s" % (cid, case.get("desc", "")))
@@ -275,7 +307,7 @@ def main():
                 print("        %s" % e)
 
     print()
-    print("评估结果：%d 通过，%d 失败" % (passed, failed))
+    print("评估结果：%d 通过，%d 失败，%d 跳过" % (passed, failed, skipped))
     return 0 if failed == 0 else 1
 
 

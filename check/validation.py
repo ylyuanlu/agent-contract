@@ -64,8 +64,12 @@ def run(ctx, rep):
         started = time.time()
 
         try:
+            # 固定按 UTF-8 解码：不用 text=True 的默认行为（走系统 locale），
+            # 否则 Windows 的非 UTF-8 locale 下解不出中文输出，会抛
+            # UnicodeDecodeError——验收门禁直接崩在读结果这一步。
             proc = subprocess.run(spec["run"], shell=True, cwd=cwd,
-                                  capture_output=True, text=True, timeout=timeout)
+                                  capture_output=True, text=True, timeout=timeout,
+                                  encoding="utf-8", errors="replace")
             code = proc.returncode
             out = (proc.stdout or "") + (proc.stderr or "")
         except subprocess.TimeoutExpired:
