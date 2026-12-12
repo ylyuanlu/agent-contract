@@ -100,8 +100,10 @@
   },
 
   "budget": {
+    "_note": "体积预算，按平台真实读取口径算：dirs + extra_files + host_files 的合计。平台对规则总体积有硬限制，超了会截断——被截断的部分不是没生效，是 agent 以为没有这条约束。host_files 填平台会读、但框架不生成的文件（手工建的），它们同样占额度，不算就会误报富余。dirs 递归计算。",
     "dirs": [".trae/rules", ".trae/knowledge"],
-    "extra_files": ["AGENTS.md", "CLAUDE.md"],
+    "extra_files": ["AGENTS.md"],
+    "host_files": ["CLAUDE.md", "CLAUDE.local.md"],
     "limit_bytes": 32768
   },
 

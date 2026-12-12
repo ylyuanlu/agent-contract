@@ -1,0 +1,18 @@
+{
+  "name": "budget-case",
+  "contract_version": "2.0.0",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": [],
+  "adapters": [],
+  "checks": [],
+  "budget": {
+    "dirs": [".trae/rules"],
+    "extra_files": ["AGENTS.md"],
+    "host_files": ["CLAUDE.md", "CLAUDE.local.md"],
+    "limit_bytes": 100
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "BUDGET-01-handwritten-load-point-counted",
+  "desc": "手工建的加载点（平台会读、框架不生成）必须计入体积预算（超限时阻断）",
+  "steps": ["check"],
+  "files": {
+    "CLAUDE.md": "# Claude 规则\n\n手工创建的文件，框架不生成它，但平台同样会读、同样占额度。\n"
+  },
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["[budget] 加载点体积", "CLAUDE.md"],
+    "report": {
+      "fail": 1
+    }
+  }
+}

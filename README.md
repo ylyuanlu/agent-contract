@@ -27,7 +27,8 @@
 [什么时候跑哪个命令](#什么时候跑哪个命令) · [命令](#命令) ·
 [约束怎么被真的执行](#约束怎么被真的执行) · [三层](#三层) ·
 [门禁的三件事](#门禁的三件事) · [事实比对](#事实比对) ·
-[投影到多个 agent](#投影到多个-agent) · [事实查询](#事实查询) ·
+[投影到多个 agent](#投影到多个-agent) · [各平台读哪些文件](#各平台读哪些文件) ·
+[体积预算](#体积预算) · [事实查询](#事实查询) ·
 [沉淀格式](#沉淀格式) · [评估](#评估) · [已实证的四处坑](#已实证的四处坑) ·
 [常见问题](#常见问题) · [贡献与安全](#贡献与安全) · [许可证](#许可证)
 
@@ -676,6 +677,53 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 每个 host 一份清单，互不干扰。投影器只清理**自己上次写过**的文件，
 不会误删加载点目录里其它工具托管的内容。
+
+### 各平台读哪些文件
+
+默认只投两个 host：目录型（`.trae/rules/`）+ 单文件型（`AGENTS.md`）。
+这不是拍脑袋——是按各平台的实际读取行为定的：
+
+| 平台 | 读哪些入口文件 | 备注 |
+|---|---|---|
+| Trae | `.trae/rules/`（递归，至多 3 层）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 根目录三个文件需在「规则与记忆 > 导入设置」里打开开关；**所有规则合计不超过 32 KB** |
+| Claude Code | `CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/rules/*.md` | **没有 `CLAUDE.md` 时才回退去读 `AGENTS.md`** |
+| Cursor | `.cursor/rules/*.mdc`、`.cursor/rules/*.md`、`.cursorrules` | 同时读根目录 `AGENTS.md` 与 `CLAUDE.md` |
+| GitHub Copilot | `.github/copilot-instructions.md` **或** `AGENTS.md` | 二选一 |
+| Codex | `AGENTS.md` | 沿工作目录路径向上查找 |
+| Gemini CLI | `GEMINI.md`，也支持 `AGENTS.md` | |
+| VS Code / Copilot CLI | `.github/copilot-instructions.md`、`AGENTS.md` 或 `CLAUDE.md` | 三选一 |
+
+`AGENTS.md` 已是事实标准（[agents.md](https://agents.md/) 列 30+ 个兼容工具）。
+完整记录与来源见 [CHARTER.md §1.3](CHARTER.md#13-加载点各平台读哪些文件)——
+那张表会随平台行为更新，判据不会。
+
+**加 host 的判据是"读不到"，不是"有专属格式"。**
+只有某平台确实不读 `AGENTS.md`、且没有等价入口时，才为它单独投影。
+平台有专属格式（`.mdc` 带 frontmatter）不等于要单独投——
+先确认它读不到通用入口。
+
+### 体积预算
+
+平台对规则有总量硬限制（Trae 是 32 KB），超了**截断**——被截断的部分不是"没生效"，
+是"agent 以为没有这条约束"。所以预算按**平台会读到的全部文件**算：
+
+```json
+"budget": {
+  "dirs": [".trae/rules", ".trae/knowledge"],
+  "extra_files": ["AGENTS.md"],
+  "host_files": ["CLAUDE.md", "CLAUDE.local.md"],
+  "limit_bytes": 32768
+}
+```
+
+| 计入 | 不计入 |
+|---|---|
+| `dirs`（**递归**）——平台读规则目录是递归的 | `ledger/`——台账不是规则 |
+| `extra_files`——框架生成的合并型加载点 | `facts/`——事实按需查，不全量加载 |
+| `host_files`——**平台会读、但框架不生成**（手工建的） | |
+
+`host_files` 是最容易漏的一项：框架只生成 `AGENTS.md`，但你手工建的 `CLAUDE.md`
+平台同样读、同样占配额。不算进来，预算会报"还有富余"，然后平台静默截断。
 
 ### 加一个新平台
 

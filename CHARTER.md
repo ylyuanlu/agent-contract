@@ -81,6 +81,56 @@
 agent 就永远无法自己沉淀约束，框架退化成"人写、agent 读"的单向文档系统——
 那正是它要取代的东西。
 
+### 1.3 加载点：各平台读哪些文件
+
+**这一节是事实记录，不是判据。** 平台行为会变，变了就改这张表。
+判据在表下面——判据不随表变。
+
+核实日期：2026-12。来源见每行链接。
+
+| 平台 | 读哪些入口文件 | 备注 |
+|---|---|---|
+| Trae | `.trae/rules/`（递归，**至多 3 层**）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 三个根目录文件需在「设置 > 规则与记忆 > 导入设置」里手动打开开关；**所有规则合计不超过 32 KB** |
+| Claude Code | `CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/rules/*.md` | **只有当工作目录及其所有上级目录都没有 `CLAUDE.md` 时，才回退去读 `AGENTS.md`**（v2.1.277+） |
+| Cursor | `.cursor/rules/*.mdc`、`.cursor/rules/*.md`、`.cursorrules` | 同时读根目录 `AGENTS.md` 与 `CLAUDE.md`；规则分 Team / Project / User 三级 |
+| GitHub Copilot | `.github/copilot-instructions.md` **或** `AGENTS.md` | 二选一；路径级规则用 `.github/instructions/**/*.instructions.md` |
+| Codex | `AGENTS.md` | 沿工作目录路径向上查找 |
+| Gemini CLI | `GEMINI.md`，也支持 `AGENTS.md` | |
+| VS Code / Copilot CLI | `.github/copilot-instructions.md`、`AGENTS.md` 或 `CLAUDE.md` | 三选一 |
+
+`AGENTS.md` 已是事实标准（[agents.md](https://agents.md/) 列出 30+ 个兼容工具：
+Codex、Cursor、Jules、Junie、Copilot、Windsurf、Gemini CLI、VS Code、Zed、Aider、
+goose、opencode、Warp、Devin、Factory 等）。
+
+**由此得出三条判据：**
+
+**一、默认只投两个 host。** 目录型（`.trae/rules/`）+ 单文件型（`AGENTS.md`）。
+理由是上表：`AGENTS.md` 已被绝大多数平台读取，为每个平台各投一份，
+只会让同一份内容在多处漂移。
+
+**二、加 host 的判据是"读不到"，不是"有专属格式"。**
+只有当某个平台**确实不读 `AGENTS.md` 且没有 `AGENTS.md` 的等价入口**时，
+才为它单独投影。平台有专属格式（`.mdc` 带 frontmatter）不等于要单独投——
+先确认它读不到通用入口。
+
+**三、体积预算按"平台会读到的全部文件"算，不是按"框架生成的算"。**
+
+平台对规则有总量硬限制，超了**截断**——被截断的部分不是"没生效"，
+是"agent 以为没有这条约束"。所以预算必须包含：
+
+| 计入 | 不计入 |
+|---|---|
+| `budget.dirs`（**递归**）——平台读规则目录是递归的 | `ledger/`——台账不是规则 |
+| `budget.extra_files`——框架生成的合并型加载点 | `facts/`——事实按需查，不全量加载 |
+| `budget.host_files`——**平台会读、但框架不生成**（用户手工建的） | |
+
+`host_files` 是本层的关键一项：框架只生成 `AGENTS.md`，但用户可能手工建了
+`CLAUDE.md`。平台同样读它、同样占配额，但它不在投影清单里、不进投影比对。
+不把它算进来，预算会报"还有富余"，然后平台静默截断。
+
+**这三个文件项是配置项，不是代码里的常量。** 哪个平台读哪些文件是平台的事实，
+写死在机制层就等于让机制层认识具体平台——那是 §6 禁止的污染。
+
 ---
 
 ## 2. 路径基准
@@ -90,7 +140,7 @@ agent 就永远无法自己沉淀约束，框架退化成"人写、agent 读"的
 | 配置项 | 相对谁 |
 |---|---|
 | `facts_dir` `rules_dir` `knowledge_dir` `ledger_dir` `validation.evidence_dir` `protected.baseline` | **配置文件所在目录**（项目层自己的地盘） |
-| `adapters[].root` `projection.targets[].target` `budget.extra_files` `validation.commands[].cwd` `protected.paths` | **项目根**（`root` 字段，默认 `.`） |
+| `adapters[].root` `projection.targets[].target` `budget.dirs` `budget.extra_files` `budget.host_files` `validation.commands[].cwd` `protected.paths` | **项目根**（`root` 字段，默认 `.`） |
 
 这样项目层可以整体搬进 `.agent-contract/` 而不影响代码路径，也可以就地放在项目根——机制不用改。
 
@@ -247,6 +297,8 @@ def run(ctx, options):
 | 规则只增不删 | 见 §4 |
 | `enforcer` 写一个不存在的插件 | 声称有人管实际没人管，`enforcer` 沦为装饰 |
 | 把台账写进 `facts/` | 台账每次跑都变，混进去漂移检查就分不清"事实变了"与"台账更新了" |
+| 手工改框架生成的加载点 | 加载点是生成物，手改后下一次 `check` 必然报"与真源不一致"，改了也留不住 |
+| 在 `budget` 里漏报平台会读的加载点 | 漏报会让预算报"还有富余"，然后平台按真实额度静默截断——被截断的约束等于不存在 |
 
 **这条禁令哪部分是机械检查的**，必须说清，否则它就是口号：
 
