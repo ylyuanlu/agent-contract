@@ -90,7 +90,7 @@ agent 就永远无法自己沉淀约束，框架退化成"人写、agent 读"的
 
 | 平台 | 读哪些入口文件 | 备注 |
 |---|---|---|
-| Trae | `.trae/rules/`（递归，**至多 3 层**）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 三个根目录文件需在「设置 > 规则与记忆 > 导入设置」里手动打开开关；**所有规则合计不超过 32 KB** |
+| Trae | `.trae/rules/`（递归，**至多 3 层**）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 三个根目录文件需在「设置 > 规则与记忆 > 导入设置」里手动打开开关；**所有规则合计不超过 32 KB**。原生规则支持 frontmatter：`alwaysApply` / `description` / `globs` / `scene` |
 | Claude Code | `CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/rules/*.md` | **只有当工作目录及其所有上级目录都没有 `CLAUDE.md` 时，才回退去读 `AGENTS.md`**（v2.1.277+） |
 | Cursor | `.cursor/rules/*.mdc`、`.cursor/rules/*.md`、`.cursorrules` | 同时读根目录 `AGENTS.md` 与 `CLAUDE.md`；规则分 Team / Project / User 三级 |
 | GitHub Copilot | `.github/copilot-instructions.md` **或** `AGENTS.md` | 二选一；路径级规则用 `.github/instructions/**/*.instructions.md` |
@@ -102,9 +102,9 @@ agent 就永远无法自己沉淀约束，框架退化成"人写、agent 读"的
 Codex、Cursor、Jules、Junie、Copilot、Windsurf、Gemini CLI、VS Code、Zed、Aider、
 goose、opencode、Warp、Devin、Factory 等）。
 
-**由此得出三条判据：**
+**由此得出四条判据：**
 
-**一、默认只投两个 host。** 目录型（`.trae/rules/`）+ 单文件型（`AGENTS.md`）。
+**一、默认只投一个 host。** 单文件型（`AGENTS.md`）。
 理由是上表：`AGENTS.md` 已被绝大多数平台读取，为每个平台各投一份，
 只会让同一份内容在多处漂移。
 
@@ -113,7 +113,13 @@ goose、opencode、Warp、Devin、Factory 等）。
 才为它单独投影。平台有专属格式（`.mdc` 带 frontmatter）不等于要单独投——
 先确认它读不到通用入口。
 
-**三、体积预算按"平台会读到的全部文件"算，不是按"框架生成的算"。**
+**三、内容没有作用域维度时，不投平台原生规则槽。**
+平台原生槽（`.trae/rules/` 之类）的价值在于表达作用域与激活条件
+（`globs` / `alwaysApply` / `scene`）。约束 schema 里没有作用域字段时，
+投过去只是把同一份内容换个目录再放一遍：多出一份会漂移的副本，
+并双倍消耗平台的规则体积上限。**顺序是先有内容，再有通道。**
+
+**四、体积预算按"平台会读到的全部文件"算，不是按"框架生成的算"。**
 
 平台对规则有总量硬限制，超了**截断**——被截断的部分不是"没生效"，
 是"agent 以为没有这条约束"。所以预算必须包含：
@@ -130,6 +136,9 @@ goose、opencode、Warp、Devin、Factory 等）。
 
 **这三个文件项是配置项，不是代码里的常量。** 哪个平台读哪些文件是平台的事实，
 写死在机制层就等于让机制层认识具体平台——那是 §6 禁止的污染。
+
+判据三的展开（两个加载点的能力差异、触发条件）见
+[DECISIONS.md](DECISIONS.md) D10，落地条件见 [ROADMAP.md](ROADMAP.md) 欠账 C。
 
 ---
 

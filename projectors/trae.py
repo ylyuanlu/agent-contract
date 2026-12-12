@@ -13,9 +13,12 @@
     projector:   "trae"
     sources:
       - { dir: "rules",  ext: ".md", target: ".trae/rules" }
-      - { dir: "knowledge", ext: ".md", target: ".trae/knowledge" }
     entry_map: { "rules/_entry.md": ".trae/rules/00-workspace.md" }
     skip: ["_draft.md"]
+
+注：框架默认不启用本投影器（只投 AGENTS.md）。
+它实现的是**通用**的"目录型"机制——平台原生规则槽在需要表达作用域时才会用上，
+触发条件见 DECISIONS.md D10 与 ROADMAP.md 欠账 C。
 """
 
 import os

@@ -147,7 +147,7 @@ agentc check                  # 门禁：0 阻断，0 警告
 │   ├── checks/                 ← 这个项目自己的检查插件
 │   ├── extractors/             ← 这个项目自己的抽取器
 │   └── ledger/                 ← 运行痕迹，每次跑都变
-├── .trae/rules/                ← 投影层：agent 真正读到的东西
+├── AGENTS.md                   ← 投影层：agent 真正读到的东西
 └── src/                        ← 你的代码
 ```
 
@@ -164,7 +164,7 @@ agentc check                  # 门禁：0 阻断，0 警告
 | `rules/` `knowledge/` | **约束与知识**：项目自己的决策 | agent 或你 | 可以，改完重投影 |
 | `checks/` `extractors/` | **执行器**：让约束真的能拦人 | agent 或你 | 可以 |
 | `ledger/` | **台账**：每次跑的痕迹 | 只有脚本 | 会被覆盖 |
-| `.trae/rules/` `AGENTS.md` | **投影**：agent 真正读到的 | 只有 `cli.py project` | 会被检出 |
+| `AGENTS.md` | **投影**：agent 真正读到的 | 只有 `cli.py project` | 会被检出 |
 
 一句话区分：
 
@@ -186,7 +186,7 @@ agentc check                  # 门禁：0 阻断，0 警告
 
 **一、换 agent 不丢知识。**
 
-`.trae/rules/` 是生成物。Trae 不用了、换成别的 agent，改一行 `projection.hosts` 就行，
+`AGENTS.md` 是生成物。Trae 不用了、换成别的 agent，改一行 `projection.hosts` 就行，
 `rules/` `knowledge/` `facts/` 一个字不动。**agent 产品的范式变化影响的是投影器，
 不是你的项目资产。**
 
@@ -380,7 +380,7 @@ agentc project   # 投影：真源 → agent 加载点
 > 路径取自注解里的字符串字面量：`@GetMapping("/list")` 能抽出，
 > 不带路径的 `@GetMapping` 不会（它映射到类级路径，抽取器不替它猜）。
 
-`project` 把 `rules/` `knowledge/` 渲染成 `.trae/rules/`——**这是 agent 真正读到的内容**。
+`project` 把 `rules/` `knowledge/` 渲染成 `AGENTS.md`——**这是 agent 真正读到的内容**。
 投影层可以随时删掉重建。
 
 ### 6. 跑门禁
@@ -394,11 +394,10 @@ agentc check
   OK    [gate] 1 条约束全部满足双判据
   OK    [enforcer] 1 条约束的执行指向一致
   OK    [evidence] 约束 1 个指针全部有效
-  OK    [projection] trae：加载点与真源一致
   OK    [projection] single_file：加载点与真源一致
-  OK    [projection] 2 个 host 全部同步
-  OK    [budget] 加载点体积 5931 B / 32768 B
-  FAIL  [plugin:layer_guard] ARCH-01 —— 直接访问数据层：modules/items/ItemController.java:4
+  OK    [projection] 1 个 host 全部同步
+  OK    [budget] 加载点体积 3043 B / 32768 B
+  FAIL  [plugin:layer_guard] ARCH-01 —— modules/items/src/main/java/com/example/items/ItemController.java:4 出现 'import com.example.data'
   SKIP  知识目录为空，或无参与校验的文件：.agent-contract/knowledge
   SKIP  [contract] client-server-routes 缺少 api_literals 或 routes 事实，跳过
   SKIP  [protected] protected.paths 为空，跳过
@@ -443,7 +442,7 @@ agentc check
 
 ```
 FAIL  [drift] 事实漂移 1 处（需重新提交事实层）：内容变化 backend-routes.json
-FAIL  [projection] trae：加载点与真源不一致 1 处（运行 cli.py project）：.trae/rules/architecture.md
+FAIL  [projection] single_file：加载点与真源不一致 1 处（运行 cli.py project）：AGENTS.md
 ```
 
 两条报错都指出了下一步：`drift` 要你重新提交事实层，`projection` 要你跑 `cli.py project`。
@@ -599,7 +598,7 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 ## 三层
 
 ```
-投影层  .trae/rules、AGENTS.md 等     生成物，可随时删
+投影层  AGENTS.md 等                  生成物，可随时删
 项目层  .agent-contract/              事实 / 台账 / 约束 / 知识 / 插件
 契约层  本仓                          判据 / 格式 / 机制 / 空模板
 ```
@@ -658,13 +657,6 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 "projection": {
   "hosts": [
     {
-      "projector": "trae",
-      "sources": [
-        { "dir": "rules", "ext": ".md", "target": ".trae/rules" }
-      ],
-      "entry_map": { "rules/_entry.md": ".trae/rules/00-workspace.md" }
-    },
-    {
       "projector": "single_file",
       "target": "AGENTS.md",
       "sources": [
@@ -678,14 +670,16 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 每个 host 一份清单，互不干扰。投影器只清理**自己上次写过**的文件，
 不会误删加载点目录里其它工具托管的内容。
 
+默认只投一个 host。要加第二个，先看下面那节——**不是每个平台都值得单独投一份**。
+
 ### 各平台读哪些文件
 
-默认只投两个 host：目录型（`.trae/rules/`）+ 单文件型（`AGENTS.md`）。
+默认只投一个 host：单文件型（`AGENTS.md`）。
 这不是拍脑袋——是按各平台的实际读取行为定的：
 
 | 平台 | 读哪些入口文件 | 备注 |
 |---|---|---|
-| Trae | `.trae/rules/`（递归，至多 3 层）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 根目录三个文件需在「规则与记忆 > 导入设置」里打开开关；**所有规则合计不超过 32 KB** |
+| Trae | `.trae/rules/`（递归，至多 3 层）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 根目录三个文件需在「规则与记忆 > 导入设置」里打开开关；**所有规则合计不超过 32 KB**。原生规则支持 frontmatter：`alwaysApply` / `description` / `globs` / `scene` |
 | Claude Code | `CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/rules/*.md` | **没有 `CLAUDE.md` 时才回退去读 `AGENTS.md`** |
 | Cursor | `.cursor/rules/*.mdc`、`.cursor/rules/*.md`、`.cursorrules` | 同时读根目录 `AGENTS.md` 与 `CLAUDE.md` |
 | GitHub Copilot | `.github/copilot-instructions.md` **或** `AGENTS.md` | 二选一 |
@@ -697,10 +691,24 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 完整记录与来源见 [CHARTER.md §1.3](CHARTER.md#13-加载点各平台读哪些文件)——
 那张表会随平台行为更新，判据不会。
 
+> **用 Trae 的话，开一次这个开关**：设置 > 规则与记忆 > 导入设置 >
+> 打开「将 AGENTS.md 包含在上下文中」。
+> Trae 默认不导入 `AGENTS.md`，不开这个开关，agent 就读不到约束——**且不报错**。
+
 **加 host 的判据是"读不到"，不是"有专属格式"。**
 只有某平台确实不读 `AGENTS.md`、且没有等价入口时，才为它单独投影。
 平台有专属格式（`.mdc` 带 frontmatter）不等于要单独投——
 先确认它读不到通用入口。
+
+**内容没有作用域维度时，不投平台原生规则槽。**
+平台原生槽（`.trae/rules/`）的价值在于表达作用域与激活条件
+（`globs` / `alwaysApply` / `scene`）。而框架的约束 schema 里没有作用域字段，
+所有约束都是全项目适用——投过去只是把同一份内容换个目录再放一遍：
+多一份会漂移的副本，还双倍消耗平台的规则体积上限。
+**顺序是先有内容，再有通道。**
+
+这条判据已经定过，见 [DECISIONS.md D10](DECISIONS.md)；
+什么情况下该重新考虑，见 [ROADMAP.md 欠账 C](ROADMAP.md)。
 
 ### 体积预算
 
@@ -709,9 +717,9 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 ```json
 "budget": {
-  "dirs": [".trae/rules", ".trae/knowledge"],
+  "dirs": [],
   "extra_files": ["AGENTS.md"],
-  "host_files": ["CLAUDE.md", "CLAUDE.local.md"],
+  "host_files": ["CLAUDE.md", "CLAUDE.local.md", ".github/copilot-instructions.md"],
   "limit_bytes": 32768
 }
 ```
@@ -833,6 +841,21 @@ python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，�
 **中文输出抛 `UnicodeEncodeError`**
 入口没走 `console.py`。stdout 是管道时 Python 按系统 locale 编码（Windows 英文环境是 cp1252），
 打中文会直接崩。这是框架侧的问题，别在业务代码里绕过。
+
+**agent 在 Trae 里读不到约束**
+Trae 默认不导入 `AGENTS.md`。去「设置 > 规则与记忆 > 导入设置」，
+打开「将 AGENTS.md 包含在上下文中」。**不打开不会报错**，只是约束静默失效。
+
+**别手工建 `CLAUDE.md`**
+Claude Code **只有在不存在 `CLAUDE.md` 时才回退去读 `AGENTS.md`**。
+一旦仓库里有了 `CLAUDE.md`（比如 `claude /init` 生成的），
+Claude Code 就不读 `AGENTS.md` 了——约束静默失效，且不报错。
+框架不生成这个文件，就是为了让这个坑不会自己踩上。
+
+**约束里写了 `scope:` 被拒收**
+这是**已讨论的扩展点**，不是笔误：框架的约束 schema 里没有作用域维度，
+所有约束都是全项目适用。扩展条件见
+[DECISIONS.md D10](DECISIONS.md) 与 [ROADMAP.md 欠账 C](ROADMAP.md)。
 
 ## 贡献与安全
 

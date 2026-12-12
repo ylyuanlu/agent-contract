@@ -108,6 +108,9 @@ def cmd_init(args):
     print("已生成项目层骨架：%s" % dest)
     print("下一步：先跑 agentc project && agentc check 确认链路，")
     print("        再填 project.json 的 adapters 与 root，然后 agentc extract")
+    print("")
+    print("若你用 Trae：设置 > 规则与记忆 > 导入设置，打开「将 AGENTS.md 包含在上下文中」。")
+    print("        Trae 默认不导入 AGENTS.md，不开这个开关，agent 读不到约束。")
     return 0
 
 

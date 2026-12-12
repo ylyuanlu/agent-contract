@@ -74,17 +74,8 @@
   ],
 
   "projection": {
-    "_note": "hosts 列出要喂给哪些 agent。真源只有一份，加载点有几个由这里决定。projector 指 projectors/ 下的模块名。",
+    "_note": "hosts 列出要喂给哪些 agent。真源只有一份，加载点有几个由这里决定。projector 指 projectors/ 下的模块名。默认只投 AGENTS.md——它是跨工具共识入口（Cursor / Codex / Gemini CLI / Copilot / VS Code 都读）。Trae 也读它，但需在「设置 > 规则与记忆 > 导入设置」打开「将 AGENTS.md 包含在上下文中」。不要为每个平台各投一份：同一份内容放多处会漂移，还双倍消耗平台的规则体积上限。判据见 CHARTER.md §1.3、DECISIONS.md D10。",
     "hosts": [
-      {
-        "projector": "trae",
-        "sources": [
-          { "dir": "rules",     "ext": ".md", "target": ".trae/rules" },
-          { "dir": "knowledge", "ext": ".md", "target": ".trae/knowledge" }
-        ],
-        "entry_map": { "rules/_entry.md": ".trae/rules/00-workspace.md" },
-        "skip": []
-      },
       {
         "projector": "single_file",
         "target": "AGENTS.md",
@@ -101,9 +92,9 @@
 
   "budget": {
     "_note": "体积预算，按平台真实读取口径算：dirs + extra_files + host_files 的合计。平台对规则总体积有硬限制，超了会截断——被截断的部分不是没生效，是 agent 以为没有这条约束。host_files 填平台会读、但框架不生成的文件（手工建的），它们同样占额度，不算就会误报富余。dirs 递归计算。",
-    "dirs": [".trae/rules", ".trae/knowledge"],
+    "dirs": [],
     "extra_files": ["AGENTS.md"],
-    "host_files": ["CLAUDE.md", "CLAUDE.local.md"],
+    "host_files": ["CLAUDE.md", "CLAUDE.local.md", ".github/copilot-instructions.md"],
     "limit_bytes": 32768
   },
 

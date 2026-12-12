@@ -33,6 +33,29 @@ OPTIONAL = (
     ("evidence", "指针缺失，无法发现约束已失效"),
 )
 
+# 作用域类字段：框架目前不支持，但这是**已讨论的扩展点**，不是笔误。
+#
+# 出现这些字段，说明写的人想表达"这条约束只在某个范围内生效"。
+# 而框架的约束 schema 里没有作用域维度——所有约束都是全项目适用。
+# 这个事实有记录（DECISIONS.md D10、ROADMAP.md 欠账 C），所以报错时
+# 必须指过去，而不是只说一句"未知字段"。
+#
+# 只列确属作用域/激活语义的字段，不猜其他。判据相同：加进来一个名字，
+# 就等于承认框架认这个概念；认错了比不认更糟。
+#
+# 只列能被解析成字段的名字：core/context.py 的字段正则只认小写字母与下划线，
+# 驼峰写法（如 alwaysApply）会被当成正文，不会走到这里。
+SCOPE_FIELDS = {
+    "scope": "按目录生效",
+    "scopes": "按目录生效",
+    "paths": "按路径生效",
+    "globs": "按文件匹配生效",
+    "scene": "平台专有场景（如提交信息）",
+}
+
+SCOPE_HINT = ("—— 这不是笔误，是已讨论的扩展点：作用域扩展见 "
+               "DECISIONS.md D10 与 ROADMAP.md 欠账 C，不要在规则里绕过")
+
 SCHEMAS_DIR = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "schemas")
 
@@ -46,6 +69,10 @@ def _translate(err):
     for key, why in WHY.items():
         if err == "缺少必填字段 %s" % key:
             return "缺少 %s（%s）" % (key, why)
+    # 作用域类字段指回已讨论的扩展点，见 SCOPE_FIELDS 处的说明。
+    for field, meaning in SCOPE_FIELDS.items():
+        if err == "未知字段 %s" % field:
+            return "未知字段 %s（%s）%s" % (field, meaning, SCOPE_HINT)
     return err
 
 
