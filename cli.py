@@ -92,6 +92,11 @@ def cmd_init(args):
     if not args:
         print("用法: cli.py init <目标目录>")
         return 2
+    # 以 - 开头的一律不当目录名：曾经 `init --help` 会真的建出一个 `--help/` 目录。
+    if args[0].startswith("-"):
+        print("用法: cli.py init <目标目录>")
+        print("（%s 不是目录名，未做任何改动）" % args[0])
+        return 2
     dest = os.path.abspath(args[0])
     src = os.path.join(ROOT, "template")
     if os.path.isdir(dest) and os.listdir(dest):
@@ -101,7 +106,8 @@ def cmd_init(args):
     shutil.copytree(src, dest, dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     print("已生成项目层骨架：%s" % dest)
-    print("下一步：填 project.json 的 root / adapters，再运行 extract")
+    print("下一步：先跑 agentc project && agentc check 确认链路，")
+    print("        再填 project.json 的 adapters 与 root，然后 agentc extract")
     return 0
 
 
@@ -554,6 +560,10 @@ def main():
     argv = sys.argv[1:]
     if argv and argv[0] in ("--version", "-V"):
         return cmd_version([])
+    # `<子命令> --help` 只打印用法，绝不把 --help 当位置参数交给子命令执行
+    if len(argv) > 1 and argv[1] in ("-h", "--help"):
+        print(__doc__)
+        return 0
     if not argv or argv[0] not in COMMANDS:
         print(__doc__)
         return 2

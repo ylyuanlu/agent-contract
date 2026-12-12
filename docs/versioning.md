@@ -1,0 +1,142 @@
+# 版本与安装管理
+
+> [README](../README.md) 只讲怎么把框架装上并跑通；本文件讲装上之后的版本调度。
+> 判据与格式仍以 [CHARTER.md](../CHARTER.md) 为准，这里不重复。
+
+安装做两件事：把代码装成**版本目录**，让 `agentc` 按**项目声明**调度版本。
+理解这两件事，就能解释"装上了却用不了""为什么没用我指定的版本"这类问题。
+
+## 日常只有四个命令
+
+仓库地址在首次安装时就记住了，**不用再敲地址**：
+
+```bash
+agentc ls-remote        # 看有哪些版本可装
+agentc install 2.0.0    # 装某个版本
+agentc install          # 装最新
+agentc use 2.0.0        # 切换全局默认
+agentc ls               # 已装了什么
+```
+
+版本号写 `2.0.0` 或 `v2.0.0` 都行，内部会把两种 tag 命名都试一遍。
+
+仓库地址换了或想改：
+
+```bash
+agentc remote set <新地址>  # 换仓库地址
+agentc remote              # 看当前记的是哪个
+```
+
+## 版本是什么
+
+**版本 = 仓库某个 tag 的代码快照。** `versions/2.0.0/` 里就是 `git checkout v2.0.0`
+之后的那份文件，约 340 KB，与别的版本完全独立。
+
+为什么是副本而不是"一份仓库切 tag"：切 tag 会让两个终端、或 agent 的并行检查
+互相踢——A 项目要 2.0.0、B 项目要 3.0.0，谁后切谁生效，跑到一半的检查会读到
+半新半旧的代码。副本换来的是"版本目录只读、并发安全"，代价只是几百 KB。
+
+## 版本怎么选
+
+`agentc` 按项目声明调度版本：
+
+| 顺序 | 来源 |
+|---|---|
+| 1 | `AC_CONTRACT_VERSION` 环境变量（CI 用） |
+| 2 | 从当前目录向上找到 `.agent-contract/project.json` 的 `contract_version` |
+| 3 | `~/.agent-contract/current`（全局默认） |
+
+**第 2 步命中的版本没装，直接失败**，并提示装哪个：
+
+```
+ERROR: 本项目声明 contract_version 2.1.0，但该版本未安装。
+       安装：agentc install 2.1.0
+       已安装：2.0.0
+```
+
+不回退到 `current`。跨版本的事实格式可能不同，静默用错版本会产出一批
+"看着正常、实际错误"的 facts——这跟门禁对缺字段拒收是同一个原则。
+
+## 装指定版本
+
+先看有哪些，再给版本号，就这两步：
+
+```bash
+agentc ls-remote        # 列出可安装版本
+
+agentc install 2.0.0    # 装指定版本
+agentc install          # 装最新
+```
+
+各版本并存，`agentc use` 切全局默认，项目里则由 `contract_version` 自动选。
+
+开发框架本身时，装当前工作区：
+
+```bash
+cd ~/dev/agent-contract && agentc install --local
+```
+
+**tag 与代码里的 `CONTRACT_VERSION` 必须一致**，否则拒绝安装：
+
+```
+ERROR: tag v9.9.9 与代码里的 CONTRACT_VERSION 3.0.0 不一致，拒绝安装
+```
+
+这条不是刁难。`versions/2.0.0` 这个名字的全部意义就是"这份代码的行为就是 2.0.0"；
+tag 和代码对不上时，这个对应关系就断了，装进去等于给版本号撒谎。
+
+## 升级与回滚
+
+```bash
+cd ~/dev/agent-contract && git pull     # 拿到新版
+agentc install                          # 装成新版本目录（版本号见 agentc ls）
+agentc use <新版本>                     # 切全局默认
+agentc use <旧版本>                     # 出问题回滚，旧版本还在
+```
+
+逐项目迁移：改 `project.json` 的 `contract_version`，再跑一次 `agentc check` 看迁移告警。
+
+旧版本不自动删——升级不是单向门。
+
+## 在 CI 里
+
+CI 必须**显式指定版本**，不能用 `current`，否则同一份代码在不同机器上结果不同：
+
+```bash
+V=$(sed -n 's/.*"contract_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+      .agent-contract/project.json | head -n1)
+
+# 装到固定安装根，不改 PATH。
+# --no-path 是 installer.py 的参数；agentc install 不接受它。
+git clone --depth 1 https://github.com/ylyuanlu/agent-contract.git "$RUNNER_TEMP/agent-contract"
+python "$RUNNER_TEMP/agent-contract/installer.py" --prefix "$HOME/.agent-contract" --no-path
+
+# 项目钉的若不是刚装的这份版本，再补装一次
+AC_CONTRACT_VERSION=$V "$HOME/.agent-contract/bin/agentc" install "$V"
+
+# 绝对路径调用，不依赖 PATH；版本由 AC_CONTRACT_VERSION 钉住
+AC_CONTRACT_VERSION=$V "$HOME/.agent-contract/bin/agentc" check
+```
+
+`$RUNNER_TEMP` 是 GitHub Actions 的临时目录，其它 CI 换成自己的即可。
+Windows runner 上把最后两行换成 `%USERPROFILE%\.agent-contract\bin\agentc.cmd`。
+
+## 卸载
+
+安装只写了三处，删掉就干净了（没有守护进程、没有全局依赖）：
+
+1. 删 `~/.agent-contract/`——版本快照、`bin/agentc*`、`current`、`config` 都在里面；
+2. 删 shell 配置里 installer 追加的两行：注释 `# agent-contract` 和它下面那行
+   `export PATH="<安装根>/bin:$PATH"`（fish 是 `set -gx PATH ... "<安装根>/bin" $PATH`），
+   改完重开终端；
+3. Windows：删用户 PATH 里的 `%USERPROFILE%\.agent-contract\bin`，再删同名目录。
+
+项目层的 `.agent-contract/` 不受影响——它跟着项目走，进的是项目自己的 git。
+
+## 为什么不用 submodule / pip
+
+- **submodule 进项目**：违反 CHARTER §6"契约层不得进入项目"，且几十个项目各带一份副本必然版本分叉。
+- **pip / pipx**：包管理器是全局单版本，做不到"按项目 `contract_version` 自动选版本"；
+  还会给一个零构建步骤、零第三方依赖的仓引入 wheel 打包链。
+- **软链式安装**：`cli.py` 早期用 `abspath` 解析自身，软链会把它算到软链所在目录而找不到
+  `check/`。现已改 `realpath`，并有 `INST-02` 用例锁住。

@@ -346,6 +346,10 @@ def main(argv):
     sub = argv[0]
     rest = argv[1:]
 
+    # `agentc <子命令> --help` 一律打印用法，不把 --help 透传给子命令
+    if rest and rest[0] in ("-h", "--help"):
+        return cmd_help()
+
     if sub == "install":
         return cmd_install(rest)
     if sub == "ls-remote":

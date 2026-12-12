@@ -5,26 +5,31 @@
 它解决四件事：agent 读到的事实凭什么可信、约束凭什么要遵守、谁来真的拦着违规、规则什么时候该删。
 
 [![check](https://github.com/ylyuanlu/agent-contract/actions/workflows/check.yml/badge.svg)](https://github.com/ylyuanlu/agent-contract/actions/workflows/check.yml)
-[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)](#前置要求)
+[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey.svg)](#前置要求)
 [![python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](#前置要求)
 [![shell](https://img.shields.io/badge/shell-bash%203.2%2B%20%7C%20PowerShell%205.1%2B-blue.svg)](#前置要求)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 > **状态**：契约层自身完整，**尚未由真实项目验证**。`facts` 格式与检查报告可能随小版本变化，
-> 升级前按[升级与回滚](#升级与回滚)逐个项目确认。详见 [ROADMAP.md](ROADMAP.md)「已经做完的」。
+> 升级前按[升级与回滚](docs/versioning.md#升级与回滚)逐个项目确认。详见 [ROADMAP.md](ROADMAP.md)「已经做完的」。
 
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
 > 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)。
 
 **下文命令一律写作 `agentc <子命令>`**——装好之后它在 PATH 上。
-没装的话，用 `python <框架路径>/cli.py <子命令>`，两者等价（Windows 上是 `python`，
-POSIX 上是 `python3`，两个名字都认）。
+没装的话，**项目命令**（`init` `extract` `check` `project` `query` `audit` `retest` `protect` `selfcheck`）
+可以用 `python <框架路径>/cli.py <子命令>` 等价替代（Windows 上是 `python`，POSIX 上是 `python3`，
+两个名字都认）；**安装与版本命令**（`install` `ls` `use` `ls-remote` `remote` `doctor` `which` `current`）
+只有 `agentc` 有，`cli.py` 里没有对应实现。
 
-**目录**：[前置要求](#前置要求) · [安装](#安装) · [心智模型](#先建立心智模型) ·
-[走一遍](#走一遍一个新项目怎么用) · [什么时候跑哪个命令](#什么时候跑哪个命令) ·
-[命令](#命令) · [约束怎么被真的执行](#约束怎么被真的执行) · [三层](#三层) ·
-[门禁的三件事](#门禁的三件事) · [事实比对](#事实比对) · [投影到多个 agent](#投影到多个-agent) ·
-[事实查询](#事实查询) · [评估](#评估) · [常见问题](#常见问题)
+**目录**：[前置要求](#前置要求) · [安装](#安装) · [快速开始](#快速开始) ·
+[心智模型](#先建立心智模型) · [走一遍](#走一遍一个新项目怎么用) ·
+[什么时候跑哪个命令](#什么时候跑哪个命令) · [命令](#命令) ·
+[约束怎么被真的执行](#约束怎么被真的执行) · [三层](#三层) ·
+[门禁的三件事](#门禁的三件事) · [事实比对](#事实比对) ·
+[投影到多个 agent](#投影到多个-agent) · [事实查询](#事实查询) ·
+[沉淀格式](#沉淀格式) · [评估](#评估) · [已实证的四处坑](#已实证的四处坑) ·
+[常见问题](#常见问题) · [贡献与安全](#贡献与安全) · [许可证](#许可证)
 
 ## 安装
 
@@ -76,9 +81,6 @@ PATH 的配法按平台走：POSIX 幂等追加到你**已有的** shell 配置�
 （`~/.zshrc` / `~/.bashrc` / fish 的 `config.fish`）；Windows 写**用户级 PATH 环境变量**
 （Windows 没有 rc 文件，PATH 就是环境变量）。两种配法都幂等，重复安装不会写第二遍。
 
-`agentc` 就是这样被造出来的：**它此前不存在**。装好之后才有 `agentc install`
-去装更多版本。
-
 新开终端后验证：
 
 ```bash
@@ -88,118 +90,40 @@ agentc ls            # 已安装版本
 
 > Windows 上若提示找不到命令，是当前终端还没拿到新的 PATH——**新开一个终端**即可。
 
-### 日常只有四个命令
+### 装好之后
 
-仓库地址在首次安装时就记住了，**不用再敲地址**：
+仓库地址已记住，之后升级不用再敲地址：
 
-```bash
-agentc ls-remote        # 看有哪些版本可装
-agentc install 2.8.0    # 装某个版本
-agentc install          # 装最新
-agentc use 2.8.0        # 切换全局默认
-agentc ls               # 已装了什么
-```
-
-版本号写 `2.8.0` 或 `v2.8.0` 都行，内部会把两种 tag 命名都试一遍。
-
-仓库地址换了或想改，一句话：
-
-```bash
-agentc remote set <新地址>  # 换仓库地址
-agentc remote              # 看当前记的是哪个
-```
-
-### 版本是什么
-
-**版本 = 仓库某个 tag 的代码快照。** `versions/2.8.0/` 里就是 `git checkout v2.8.0`
-之后的那份文件，604 KB 左右，与别的版本完全独立。
-
-为什么是副本而不是"一份仓库切 tag"：切 tag 会让两个终端、或 agent 的并行检查
-互相踢——A 项目要 2.8.0、B 项目要 3.0.0，谁后切谁生效，跑到一半的检查会读到
-半新半旧的代码。副本换来的是"版本目录只读、并发安全"，代价只是几百 KB。
-
-### 版本怎么选
-
-`agentc` 按项目声明调度版本：
-
-| 顺序 | 来源 |
+| 场景 | 命令 |
 |---|---|
-| 1 | `AC_CONTRACT_VERSION` 环境变量（CI 用） |
-| 2 | 从当前目录向上找到 `.agent-contract/project.json` 的 `contract_version` |
-| 3 | `~/.agent-contract/current`（全局默认） |
+| 升级到最新 | `agentc install` |
+| 切回旧版本 | `agentc use <版本>`（旧版本不自动删） |
+| 这个项目会用哪个版本 | `agentc which` |
+| 装出问题了 | `agentc doctor` |
 
-**第 2 步命中的版本没装，直接失败**，并提示装哪个：
-
-```
-ERROR: 本项目声明 contract_version 2.1.0，但该版本未安装。
-       安装：agentc install 2.1.0
-       已安装：2.0.0
-```
-
-不回退到 `current`。跨版本的事实格式可能不同，静默用错版本会产出一批
-"看着正常、实际错误"的 facts——这跟门禁对缺字段拒收是同一个原则。
-
-### 装历史版本
-
-先看有哪些，再给版本号，就这两步：
-
-```bash
-agentc ls-remote        # 列出可安装版本
-
-agentc install 2.8.0    # 装历史版本
-agentc install          # 装最新
-```
-
-各版本并存，`agentc use` 切全局默认，项目里则由 `contract_version` 自动选。
-
-开发框架本身时，装当前工作区：
-
-```bash
-cd ~/dev/agent-contract && agentc install --local
-```
-
-**tag 与代码里的 `CONTRACT_VERSION` 必须一致**，否则拒绝安装：
-
-```
-ERROR: tag v9.9.9 与代码里的 CONTRACT_VERSION 3.0.0 不一致，拒绝安装
-```
-
-这条不是刁难。`versions/2.8.0` 这个名字的全部意义就是"这份代码的行为就是 2.8.0"；
-tag 和代码对不上时，这个对应关系就断了，装进去等于给版本号撒谎。
-
-### 升级与回滚
-
-```bash
-cd ~/dev/agent-contract && git pull     # 拿到新版
-agentc install                          # 装成新版本目录
-agentc use 2.1.0                        # 切全局默认
-agentc use 2.0.0                        # 出问题回滚，旧版本还在
-```
-
-逐项目迁移：改 `project.json` 的 `contract_version`，再跑一次 `agentc check` 看迁移告警。
-
-旧版本不自动删——升级不是单向门。
-
-### 在 CI 里
-
-CI 必须**显式指定版本**，不能用 `current`，否则同一份代码在不同机器上结果不同：
-
-```bash
-V=$(sed -n 's/.*"contract_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-      .agent-contract/project.json | head -n1)
-AC_CONTRACT_VERSION=$V agentc install --version "$V" --no-path
-AC_CONTRACT_VERSION=$V agentc check
-```
-
-### 为什么不用 submodule / pip
-
-- **submodule 进项目**：违反 CHARTER §6"契约层不得进入项目"，且几十个项目各带一份副本必然版本分叉。
-- **pip / pipx**：包管理器是全局单版本，做不到"按项目 `contract_version` 自动选版本"；
-  还会给一个零构建步骤、零第三方依赖的仓引入 wheel 打包链。
-- **软链式安装**：`cli.py` 早期用 `abspath` 解析自身，软链会把它算到软链所在目录而找不到
-  `check/`。现已改 `realpath`，并有 `INST-02` 用例锁住。
+版本是什么、怎么选（`AC_CONTRACT_VERSION` > 项目 `contract_version` > `current`）、
+CI 里怎么钉版本、卸载步骤、为什么不用 submodule / pip——见 [docs/versioning.md](docs/versioning.md)。
 
 ---
+
+## 快速开始
+
+装好之后先确认链路是通的——**这一步不用改任何配置，应当全绿**：
+
+```bash
+cd /path/to/your-project
+agentc init .agent-contract   # 生成项目层骨架（框架本体不进项目）
+agentc project                # 真源 → agent 加载点
+agentc check                  # 门禁：0 阻断，0 警告
+```
+
+此时项目层是空的：`adapters` 为空表示"还没声明要抽哪块代码"，`rules/` 里只有示例。
+**绿只说明结构正确，不说明已经接入。**
+
+接入从[走一遍](#走一遍一个新项目怎么用)第 2 步开始：填 `project.json`、写第一条真约束、
+写让约束真能拦人的插件。三样写完，`check` 才真正开始替你干活。
+
+> 已经接好的项目跳过这节，直接看[什么时候跑哪个命令](#什么时候跑哪个命令)。
 
 ## 先建立心智模型
 
@@ -249,24 +173,13 @@ AC_CONTRACT_VERSION=$V agentc check
 
 ### 决策给谁，校验给谁
 
-上面那张表容易被误读成"人写的东西才算数"。**恰恰相反。**
+**决策归人（或 agent 提议、你确认），校验只归机器。** 机器能验证"你写清楚了没有"——
+字段全不全、指针灵不灵、违规拦不拦得住；验证不了"这个失败模式是不是真的发生过"，
+那是判断，写进 `provenance`。
 
-| | 谁来 | 怎么保证 |
-|---|---|---|
-| **决策**：立不立这条约束、这个失败模式是不是真的、什么时候该退役 | 你，或 agent 提出来你确认 | `provenance` 字段记录来源和理由 |
-| **校验**：字段全不全、指针还灵不灵、违规拦不拦得住 | **只有机器** | 缺 `failure_mode` 或 `retirement_signal`，谁写都拒收 |
-
-这条分工是框架的核心。**一个 agent 完全可以自己提出约束、自己写检查插件、
-自己把结论沉淀进 `knowledge/`**——门禁照样按同一套标准审它，不因为作者是谁而放松。
-
-反过来说，**"这条约束该不该立"的判断不交给机器**。机器能验证"你写清楚了没有"，
-验证不了"你说的这个失败模式是不是真的发生过"。那是人的判断，也是 `provenance`
-存在的理由。
-
-所以别把"谁写"当成权限边界。真正的边界是：
-
-- **能不能改** —— 由目录性质决定（见上面那张表）
-- **改完过不过** —— 由门禁决定，与作者无关
+所以别把"谁写"当权限边界：**能不能改**由目录性质决定，**改完过不过**由门禁决定，
+与作者是谁无关。一个 agent 完全可以自己提约束、自己写插件、自己沉淀知识，门禁照样审它。
+判据见 [CHARTER.md](CHARTER.md) §1.2。
 
 ### 它给项目的两种能力
 
@@ -334,7 +247,8 @@ agentc init .agent-contract
 - 换技术栈（比如 Python）：在 `.agent-contract/extractors/` 写一个抽取器，
   在 `extractors` 数组登记 `{ "name": "py_api", "module": "extractors/py_api.py" }`，
   再把 `adapters[].name` 指向它。`cli.py init` 会建好这个目录。
-- 全部可选键与注释见 `template/project.json`。
+- 全部可选键与完整示例见 `template/project.json` 的 `_adapter_example`
+  （机制不读取它；要用时复制进 `adapters`）。
 
 ### 3. 写一条真约束
 
@@ -616,7 +530,7 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 ## 命令
 
-`agentc help` 打印完整用法；`agentc <子命令> --help` 看单个命令的参数。
+`agentc help`（或任意子命令加 `--help`）打印完整用法。
 命令分两组：**项目命令**由契约层当前版本执行，**安装与版本命令**由 `agentc` 自己处理。
 
 ### 项目命令
@@ -640,7 +554,7 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 | 命令 | 作用 |
 |---|---|
-| `install [版本]` | 装某个版本，不给版本则装最新；`--local` 装当前工作区，`--no-path` 跳过 PATH 配置 |
+| `install [版本]` | 装某个版本，不给版本则装最新；`--local` 装当前工作区；`--force` 覆盖已存在版本 |
 | `ls-remote` | 列远端可安装版本 |
 | `ls` | 列已安装版本 |
 | `use <版本>` | 切全局默认版本 |
@@ -649,6 +563,9 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 | `doctor` | 安装自检：安装根 / python / 已装版本 / `current` / 本项目声明 / 将使用 |
 | `remote [set <地址>]` | 查看或修改记住的仓库地址 |
 | `version` / `help` | 版本号 / 用法 |
+
+`--prefix` / `--no-path` / `--from-git` / `--ref` 是 `installer.py` 的参数（首次安装与 CI 用），
+`agentc install` 不接受它们。
 
 ---
 
@@ -687,9 +604,7 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 ```
 
 依赖单向：投影层 ← 项目层 ← 契约层。契约层不含任何项目名，也不含领域概念。
-
-归属判据只有一条：**换一个项目，这个文件会变吗？会 → 项目层，不会 → 契约层。**
-判断不了就问第二个问题：换技术栈会变吗？会 → 抽取器。
+归属判据（"换一个项目，这个文件会变吗"）与禁止事项见 [CHARTER.md](CHARTER.md) §1、§6。
 
 ## 门禁的三件事
 
@@ -870,6 +785,12 @@ python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，�
 **中文输出抛 `UnicodeEncodeError`**
 入口没走 `console.py`。stdout 是管道时 Python 按系统 locale 编码（Windows 英文环境是 cp1252），
 打中文会直接崩。这是框架侧的问题，别在业务代码里绕过。
+
+## 贡献与安全
+
+- 改了判据或加了检查模块，**必须先有对应用例**——见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 安全相关问题按 [SECURITY.md](SECURITY.md) 私下报告，不要开公开 issue。
+- 版本与变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 许可证
 
