@@ -4,9 +4,14 @@
 
 它解决四件事：agent 读到的事实凭什么可信、约束凭什么要遵守、谁来真的拦着违规、规则什么时候该删。
 
-[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)](#安装)
-[![shell](https://img.shields.io/badge/shell-bash%203.2%2B%20%7C%20PowerShell%205.1%2B-blue.svg)](#安装)
+[![check](https://github.com/ylyuanlu/agent-contract/actions/workflows/check.yml/badge.svg)](https://github.com/ylyuanlu/agent-contract/actions/workflows/check.yml)
+[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)](#前置要求)
+[![python](https://img.shields.io/badge/python-3.8%2B-blue.svg)](#前置要求)
+[![shell](https://img.shields.io/badge/shell-bash%203.2%2B%20%7C%20PowerShell%205.1%2B-blue.svg)](#前置要求)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+> **状态**：契约层自身完整，**尚未由真实项目验证**。`facts` 格式与检查报告可能随小版本变化，
+> 升级前按[升级与回滚](#升级与回滚)逐个项目确认。详见 [ROADMAP.md](ROADMAP.md)「已经做完的」。
 
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
 > 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)。
@@ -15,9 +20,26 @@
 没装的话，用 `python <框架路径>/cli.py <子命令>`，两者等价（Windows 上是 `python`，
 POSIX 上是 `python3`，两个名字都认）。
 
+**目录**：[前置要求](#前置要求) · [安装](#安装) · [心智模型](#先建立心智模型) ·
+[走一遍](#走一遍一个新项目怎么用) · [什么时候跑哪个命令](#什么时候跑哪个命令) ·
+[命令](#命令) · [约束怎么被真的执行](#约束怎么被真的执行) · [三层](#三层) ·
+[门禁的三件事](#门禁的三件事) · [事实比对](#事实比对) · [投影到多个 agent](#投影到多个-agent) ·
+[事实查询](#事实查询) · [评估](#评估) · [常见问题](#常见问题)
+
 ## 安装
 
 框架是外部工具，**不 clone 进项目**。装成系统命令，之后所有项目都用同一个 `agentc`。
+
+### 前置要求
+
+| 依赖 | 要求 | 说明 |
+|---|---|---|
+| Python | ≥ 3.8 | 框架零第三方依赖；版本不够会在安装开始前报错退出 |
+| git | 近期版本 | 安装要 clone 仓库、读 tag |
+| POSIX | bash 3.2+ | macOS 自带的 3.2 即可，Linux 任意版本 |
+| Windows | PowerShell 5.1+ 或 cmd | PATH 写用户级环境变量，不写 rc 文件 |
+
+不满足时安装直接报错（`需要 python >= 3.8，当前 x.y.z`），不会留下半装状态。
 
 **第一步必须先拿到仓库**——安装脚本和 `agentc` 都在仓库里，
 没有仓库就没有可执行的安装脚本，这一步绕不开。
@@ -83,8 +105,8 @@ agentc ls               # 已装了什么
 仓库地址换了或想改，一句话：
 
 ```bash
-agentc remote set <新地址>
-agentc remote           # 看当前记的是哪个
+agentc remote set <新地址>  # 换仓库地址
+agentc remote              # 看当前记的是哪个
 ```
 
 ### 版本是什么
@@ -151,9 +173,10 @@ tag 和代码对不上时，这个对应关系就断了，装进去等于给版�
 cd ~/dev/agent-contract && git pull     # 拿到新版
 agentc install                          # 装成新版本目录
 agentc use 2.1.0                        # 切全局默认
-# 逐项目：改 project.json 的 contract_version，再 agentc check 看迁移告警
 agentc use 2.0.0                        # 出问题回滚，旧版本还在
 ```
+
+逐项目迁移：改 `project.json` 的 `contract_version`，再跑一次 `agentc check` 看迁移告警。
 
 旧版本不自动删——升级不是单向门。
 
@@ -275,7 +298,7 @@ AC_CONTRACT_VERSION=$V agentc check
 
 ## 走一遍：一个新项目怎么用
 
-假设你有个 Python 项目，代码在 `src/`。六步。
+假设你有个 Java/Spring 多模块项目，模块在 `modules/` 下，每个模块里有 `*Controller.java`。六步。
 
 ### 1. 生成项目层
 
@@ -286,39 +309,46 @@ agentc init .agent-contract
 
 得到 `.agent-contract/` 骨架。框架本体不进来。
 
-### 2. 填 `project.json` 的三处
+### 2. 填 `project.json` 的几处
 
 ```json
 {
   "root": "..",
-  "extractors": [
-    { "name": "py_api", "module": "extractors/py_api.py" }
-  ],
   "adapters": [
-    { "name": "py_api", "scope": "backend", "root": "src" }
+    {
+      "name": "java_spring",
+      "scope": "backend",
+      "root": ".",
+      "options": {
+        "module_roots": [{ "dir": "modules" }]
+      }
+    }
   ]
 }
 ```
 
 - `root` 指向**项目根**，相对配置文件所在目录。项目层在 `.agent-contract/` 下就填 `..`。
-- `extractors` 声明这个项目用哪些抽取器。**契约层内置的只有 Java/Spring 和 Next.js；
-  其它技术栈由项目自己在 `.agent-contract/extractors/` 里写**——这是"契约层不认识任何项目"的落地方式。
-  `cli.py init` 会建好这个目录。
-- `adapters` 声明每个抽取器扫哪块代码。
+- `adapters` 声明用哪个抽取器、扫哪块代码。`java_spring` 是**内置**的，直接按名字引用，
+  额外只填 `module_roots`——技术栈相关的配置全在 `options` 里，抽取器不认识你的项目。
+- `module_roots` 下的每个子目录算一个模块，模块名会进事实的 `module` 字段。
+- 换技术栈（比如 Python）：在 `.agent-contract/extractors/` 写一个抽取器，
+  在 `extractors` 数组登记 `{ "name": "py_api", "module": "extractors/py_api.py" }`，
+  再把 `adapters[].name` 指向它。`cli.py init` 会建好这个目录。
+- 全部可选键与注释见 `template/project.json`。
 
 ### 3. 写一条真约束
 
 放在 `.agent-contract/rules/architecture.md`：
 
 ```markdown
-## ARCH-01 handler 不得直接访问数据层
+## ARCH-01 controller 不得直接访问数据访问层
 
-statement:          handler 只调 service，不直接 import 数据访问模块
-failure_mode:       handler 绕过 service 层的校验直接读写数据，校验逻辑散落多处，漏一处就出错
-enforcer:           layer_guard（阻断）
-escalation:         service 表达不了的查询，先在 service 加方法，不改 handler 的调用方向
+statement:          controller 只调 service，不 import 数据访问包
+failure_mode:       controller 绕过 service 层的校验直接读写数据，校验逻辑散落多处，漏一处就出错
 retirement_signal:  数据访问层支持在调用点声明校验后，本约束转为知识
-evidence:           ItemHandler#list_items
+evidence:           modules/items/ItemController.java
+enforcer:           layer_guard（阻断）
+escalation:         service 表达不了的查询，先在 service 加方法，不改 controller 的调用方向
 provenance:         2026-03 缺陷复盘
 ```
 
@@ -327,27 +357,57 @@ provenance:         2026-03 缺陷复盘
 - `failure_mode` —— 违反会**具体**出什么事。写"不规范"不算，写"校验逻辑散落多处"才算。
 - `retirement_signal` —— 什么信号出现时删掉它。写"以后不需要"不算。
 
-`evidence` 指针会自动校验：代码里那个类被删了，门禁立刻报"指针失效"。
+`evidence` 指针会自动校验：上面那个 `ItemController.java` 被删了，门禁立刻报"指针失效"。
+想精确到成员（`ItemController#listItems`）也可以，但该类要先在 `adapters[].options.base_classes`
+里登记，否则只做文件级校验、并给一条"无法校验"的警告。
 
 ### 4. 写让约束真能拦人的插件
 
 `enforcer: layer_guard` 只是声明。真正拦住违规的是 `.agent-contract/checks/layer_guard.py`：
 
 ```python
+import os
+import re
+
 NAME = "layer_guard"
 ENFORCES = ["ARCH-01"]           # 本插件负责执行哪些约束
 
+
 def run(ctx, options):
     """返回 [(level, message)] 或 [(level, message, constraint_id)]。"""
-    return [("fail", "handler 直接访问数据层：src/api.py:23", "ARCH-01")]
+    roots = options.get("roots") or ["."]
+    rx = re.compile(options.get("pattern") or r"import\s+[\w.]*repository\.")
+    hits = []
+    for rel_root in roots:
+        base = os.path.join(ctx["project_root"], rel_root)
+        for dirpath, dirnames, files in os.walk(base):
+            dirnames[:] = [d for d in dirnames if d not in (".git", "target")]
+            for fn in sorted(files):
+                if not fn.endswith("Controller.java"):
+                    continue
+                path = os.path.join(dirpath, fn)
+                with open(path, encoding="utf-8", errors="ignore") as f:
+                    for i, line in enumerate(f, 1):
+                        if rx.search(line):
+                            rel = os.path.relpath(path, ctx["project_root"])
+                            hits.append("%s:%d" % (rel.replace("\\", "/"), i))
+    if not hits:
+        return [("ok", "controller 未直接引用数据访问包")]
+    return [("fail", "直接访问数据层：" + "、".join(hits), "ARCH-01")]
 ```
 
 在 `project.json` 的 `checks` 数组登记它：
 
 ```json
 "checks": [
-  { "name": "layer_guard", "module": "checks/layer_guard.py",
-    "options": { "forbidden": ["import db"], "scan_root": "src" } }
+  {
+    "name": "layer_guard",
+    "module": "checks/layer_guard.py",
+    "options": {
+      "roots": ["modules"],
+      "pattern": "import com\\.example\\.repository\\."
+    }
+  }
 ]
 ```
 
@@ -364,25 +424,46 @@ agentc extract   # 事实：脚本从源码算
 agentc project   # 投影：真源 → agent 加载点
 ```
 
+`extract` 会列出契约层内置的全部抽取器（本版是 Java/Spring 与 Next.js），
+但只有 `project.json` 的 `adapters` 里登记过的才会执行。内置的没被引用，就是没被用。
+
 `extract` 产出 `facts/backend-routes.json`——**路由是算出来的，不是文档里手写的**：
 
 ```json
 {
-  "adapter": "py_api",
-  "kind": "routes",
-  "scope": "backend",
-  "schema_version": "1.0",
+  "adapter": "java_spring",
   "items": [
-    { "method": "GET",  "path": "/items",      "handler": "list_items" },
-    { "method": "POST", "path": "/items",      "handler": "create_item" },
-    { "method": "GET",  "path": "/items/{id}", "handler": "get_item" }
+    {
+      "file": "modules/items/ItemController.java",
+      "method": "GET",
+      "module": "items",
+      "path": "/items/list"
+    },
+    {
+      "file": "modules/items/ItemController.java",
+      "method": "GET",
+      "module": "items",
+      "path": "/items/{id}"
+    }
   ],
-  "stats": { "total": 3 }
+  "kind": "routes",
+  "schema_version": "1.0",
+  "scope": "backend",
+  "stats": {
+    "by_method": { "GET": 2 },
+    "by_module": { "items": 2 },
+    "path_tail_is_param": 1,
+    "path_tail_is_verb": 0,
+    "total": 2
+  }
 }
 ```
 
-> `extract` 会列出契约层内置的全部抽取器（本版是 Java/Spring 与 Next.js），
-> 但只有 `project.json` 的 `adapters` 里登记过的才会执行。内置的没被引用，就是没被用。
+> 上面是**落盘格式**：键按字典序、每个字段单独一行、缩进 2 空格。
+> `extract` 每次都按这个格式重写，所以同一份代码在 Windows 和 macOS 上产出同一个文件。
+>
+> 路径取自注解里的字符串字面量：`@GetMapping("/list")` 能抽出，
+> 不带路径的 `@GetMapping` 不会（它映射到类级路径，抽取器不替它猜）。
 
 `project` 把 `rules/` `knowledge/` 渲染成 `.trae/rules/`——**这是 agent 真正读到的内容**。
 投影层可以随时删掉重建。
@@ -394,16 +475,17 @@ agentc check
 ```
 
 ```
-  OK    [drift] 事实层与源码一致（2 份）
+  OK    [drift] 事实层与源码一致（3 份）
   OK    [gate] 1 条约束全部满足双判据
   OK    [enforcer] 1 条约束的执行指向一致
   OK    [evidence] 约束 1 个指针全部有效
   OK    [projection] trae：加载点与真源一致
-  OK    [projection] 1 个 host 全部同步
-  OK    [budget] 加载点体积 3019 B / 32768 B
-  FAIL  [plugin:layer_guard] ARCH-01 —— handler 直接访问数据层：src/api.py:23 出现 'import db'；src/api.py:27 出现 'import db'
+  OK    [projection] single_file：加载点与真源一致
+  OK    [projection] 2 个 host 全部同步
+  OK    [budget] 加载点体积 5931 B / 32768 B
+  FAIL  [plugin:layer_guard] ARCH-01 —— 直接访问数据层：modules/items/ItemController.java:4
   SKIP  知识目录为空，或无参与校验的文件：.agent-contract/knowledge
-  SKIP  [contract] 未配置 comparisons，跳过事实比对
+  SKIP  [contract] client-server-routes 缺少 api_literals 或 routes 事实，跳过
   SKIP  [protected] protected.paths 为空，跳过
   SKIP  [validation] validation.commands 为空，跳过验收
 ========================================================================
@@ -411,7 +493,7 @@ agentc check
 ```
 
 **它真的拦住了，而且归因到了 `ARCH-01` 名下。** 退出码非 0，CI 里可以直接拦住。
-体积数字随你的约束内容变，不用对上。
+事实份数、体积数字随你的项目与约束内容变，不用对上。
 
 ### 完整走一遍的代价
 
@@ -470,9 +552,9 @@ FAIL  [projection] trae：加载点与真源不一致 1 处（运行 cli.py proj
 正确做法：
 
 ```bash
-agentc extract    # 先显式更新事实
-agentc check      # 再校验
-git add .agent-contract/facts # 和源码一起提交
+agentc extract                    # 先显式更新事实
+agentc check                      # 再校验
+git add .agent-contract/facts     # 和源码一起提交
 ```
 
 漂移检查的用途是**在提交和 CI 里发现"事实层忘了更新"**，它不负责替你记住这件事。
@@ -532,7 +614,12 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 ---
 
-## 九个命令
+## 命令
+
+`agentc help` 打印完整用法；`agentc <子命令> --help` 看单个命令的参数。
+命令分两组：**项目命令**由契约层当前版本执行，**安装与版本命令**由 `agentc` 自己处理。
+
+### 项目命令
 
 | 命令 | 作用 |
 |---|---|
@@ -545,8 +632,23 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 | `retest <ID>` | 删除测试：摘掉一条约束，跑 check 看是否退化 |
 | `protect` | 记录受保护路径基线 |
 | `selfcheck` | 自检契约层自身：是否出现技术栈标识或领域概念 |
+| `version` | 打印当前生效的契约层版本 |
 
 `check` 可加 `--skip a,b` 跳过指定检查模块（`retest` 内部用它在删除测试时跳过投影比对）。
+
+### 安装与版本命令
+
+| 命令 | 作用 |
+|---|---|
+| `install [版本]` | 装某个版本，不给版本则装最新；`--local` 装当前工作区，`--no-path` 跳过 PATH 配置 |
+| `ls-remote` | 列远端可安装版本 |
+| `ls` | 列已安装版本 |
+| `use <版本>` | 切全局默认版本 |
+| `current` | 打印全局默认版本 |
+| `which` | 打印本项目会用哪个版本、以及为什么 |
+| `doctor` | 安装自检：安装根 / python / 已装版本 / `current` / 本项目声明 / 将使用 |
+| `remote [set <地址>]` | 查看或修改记住的仓库地址 |
+| `version` / `help` | 版本号 / 用法 |
 
 ---
 
@@ -579,8 +681,8 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 ## 三层
 
 ```
-投影层  .trae/rules、AGENTS.md …     生成物，可随时删
-项目层  .agent-contract/             事实 / 台账 / 约束 / 知识 / 插件
+投影层  .trae/rules、AGENTS.md 等     生成物，可随时删
+项目层  .agent-contract/              事实 / 台账 / 约束 / 知识 / 插件
 契约层  本仓                          判据 / 格式 / 机制 / 空模板
 ```
 
@@ -610,13 +712,23 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 两组事实之间的一致性检查，用配置声明用哪两组、字段叫什么：
 
 ```json
-"comparisons": [{
-  "name": "client-server-routes",
-  "left":  { "kind": "api_literals", "scope": "frontend", "path_field": "url" },
-  "right": { "kind": "routes", "scope": "backend", "path_field": "path",
-             "group_field": "module" },
-  "prefix": "api/"
-}]
+"comparisons": [
+  {
+    "name": "client-server-routes",
+    "left": {
+      "kind": "api_literals",
+      "scope": "frontend",
+      "path_field": "url"
+    },
+    "right": {
+      "kind": "routes",
+      "scope": "backend",
+      "path_field": "path",
+      "group_field": "module"
+    },
+    "prefix": "api/"
+  }
+]
 ```
 
 机制不内置任何领域知识——换一组事实、换一个领域，机制一行不改。
@@ -629,8 +741,20 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 ```json
 "projection": {
   "hosts": [
-    { "projector": "trae", "sources": [...], "entry_map": {...} },
-    { "projector": "single_file", "target": "AGENTS.md", "sources": [...] }
+    {
+      "projector": "trae",
+      "sources": [
+        { "dir": "rules", "ext": ".md", "target": ".trae/rules" }
+      ],
+      "entry_map": { "rules/_entry.md": ".trae/rules/00-workspace.md" }
+    },
+    {
+      "projector": "single_file",
+      "target": "AGENTS.md",
+      "sources": [
+        { "dir": "rules", "ext": ".md" }
+      ]
+    }
   ]
 }
 ```
@@ -644,6 +768,7 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 ```python
 NAME = "your_platform"
+
 
 def outputs(ctx, opts):
     """返回 [(加载点绝对路径, 内容), ...]。"""
@@ -660,8 +785,10 @@ def outputs(ctx, opts):
 ```python
 NAME = "your_stack"
 
+
 def extract(ctx):
     """ctx 提供 path()/scope_path()/read()/walk()/rel()/opt()/warn()。
+
     返回事实文档列表，kind 由你定义，字段名自定。
     """
     return [{"kind": "your_kind", "scope": "backend", "items": [...]}]
@@ -674,11 +801,11 @@ def extract(ctx):
 事实按种类查，不整份读进上下文：
 
 ```bash
-agentc query kinds                    # 有哪些事实种类
-agentc query items <kind> [scope]     # 某类事实的全部条目
-agentc query find <kind> <片段>       # 在某类事实里找
-agentc query grep <关键词>            # 全文检索事实层
-agentc query mismatch                 # 两组事实的不一致清单
+agentc query kinds                # 有哪些事实种类
+agentc query items <kind> [scope] # 某类事实的全部条目
+agentc query find <kind> <片段>   # 在某类事实里找
+agentc query grep <关键词>        # 全文检索事实层
+agentc query mismatch             # 两组事实的不一致清单
 ```
 
 ## 沉淀格式
@@ -719,6 +846,30 @@ python3 eval/install_cases.py   # 安装与版本调度（装到临时目录，�
 4. **输出必须显式设成 UTF-8。** stdout 是管道时 Python 按系统 locale 编码
    （Windows 英文环境是 cp1252），打印中文会抛 `UnicodeEncodeError`——
    命令不是失败，是根本没跑完。`console.py` 收口这件事，每个入口都调它。
+
+## 常见问题
+
+**`agentc: command not found`（Windows 上是"找不到命令"）**
+当前终端还没拿到新的 PATH。新开一个终端；仍然不行就跑 `agentc doctor`，看安装根是否在 PATH 里。
+
+**`本项目声明 contract_version X，但该版本未安装`**
+这是刻意不回退。`agentc install X`，或把 `project.json` 改成已安装的版本（`agentc ls` 看有哪些）。
+
+**`check` 第一次报 drift、第二次就绿了**
+`check` 自己会重跑抽取器并写盘，绿只说明磁盘上的事实追上了源码，不代表已提交。
+正确做法见 [上文](#check-的一个反直觉行为)。
+
+**`enforcer` 指向的插件不存在，或 `ENFORCES` 不含这条约束**
+约束里写了插件名，就必须在 `project.json` 的 `checks` 里登记；插件的 `ENFORCES` 也要包含这条 ID。
+任一不对上都会阻断，见[约束怎么被真的执行](#约束怎么被真的执行)。
+
+**`evidence` 指针报失效**
+被指向的文件/成员真的没了。改指针，或按 `retirement_signal` 退役这条约束——两条路都合法，
+唯一不合法的是让指针继续烂着。
+
+**中文输出抛 `UnicodeEncodeError`**
+入口没走 `console.py`。stdout 是管道时 Python 按系统 locale 编码（Windows 英文环境是 cp1252），
+打中文会直接崩。这是框架侧的问题，别在业务代码里绕过。
 
 ## 许可证
 
