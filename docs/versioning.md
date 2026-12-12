@@ -12,13 +12,13 @@
 
 ```bash
 agentc ls-remote        # 看有哪些版本可装
-agentc install 2.0.0    # 装某个版本
+agentc install 0.1.0    # 装某个版本
 agentc install          # 装最新
-agentc use 2.0.0        # 切换全局默认
+agentc use 0.1.0        # 切换全局默认
 agentc ls               # 已装了什么
 ```
 
-版本号写 `2.0.0` 或 `v2.0.0` 都行，内部会把两种 tag 命名都试一遍。
+版本号写 `0.1.0` 或 `v0.1.0` 都行，内部会把两种 tag 命名都试一遍。
 
 仓库地址换了或想改：
 
@@ -29,11 +29,11 @@ agentc remote              # 看当前记的是哪个
 
 ## 版本是什么
 
-**版本 = 仓库某个 tag 的代码快照。** `versions/2.0.0/` 里就是 `git checkout v2.0.0`
+**版本 = 仓库某个 tag 的代码快照。** `versions/0.1.0/` 里就是 `git checkout v0.1.0`
 之后的那份文件，约 340 KB，与别的版本完全独立。
 
 为什么是副本而不是"一份仓库切 tag"：切 tag 会让两个终端、或 agent 的并行检查
-互相踢——A 项目要 2.0.0、B 项目要 3.0.0，谁后切谁生效，跑到一半的检查会读到
+互相踢——A 项目要 0.1.0、B 项目要 0.3.0，谁后切谁生效，跑到一半的检查会读到
 半新半旧的代码。副本换来的是"版本目录只读、并发安全"，代价只是几百 KB。
 
 ## 版本怎么选
@@ -49,9 +49,9 @@ agentc remote              # 看当前记的是哪个
 **第 2 步命中的版本没装，直接失败**，并提示装哪个：
 
 ```
-ERROR: 本项目声明 contract_version 2.1.0，但该版本未安装。
-       安装：agentc install 2.1.0
-       已安装：2.0.0
+ERROR: 本项目声明 contract_version 0.2.0，但该版本未安装。
+       安装：agentc install 0.2.0
+       已安装：0.1.0
 ```
 
 不回退到 `current`。跨版本的事实格式可能不同，静默用错版本会产出一批
@@ -64,7 +64,7 @@ ERROR: 本项目声明 contract_version 2.1.0，但该版本未安装。
 ```bash
 agentc ls-remote        # 列出可安装版本
 
-agentc install 2.0.0    # 装指定版本
+agentc install 0.1.0    # 装指定版本
 agentc install          # 装最新
 ```
 
@@ -79,10 +79,10 @@ cd ~/dev/agent-contract && agentc install --local
 **tag 与代码里的 `CONTRACT_VERSION` 必须一致**，否则拒绝安装：
 
 ```
-ERROR: tag v9.9.9 与代码里的 CONTRACT_VERSION 3.0.0 不一致，拒绝安装
+ERROR: tag v9.9.9 与代码里的 CONTRACT_VERSION 0.3.0 不一致，拒绝安装
 ```
 
-这条不是刁难。`versions/2.0.0` 这个名字的全部意义就是"这份代码的行为就是 2.0.0"；
+这条不是刁难。`versions/0.1.0` 这个名字的全部意义就是"这份代码的行为就是 0.1.0"；
 tag 和代码对不上时，这个对应关系就断了，装进去等于给版本号撒谎。
 
 ## 升级与回滚

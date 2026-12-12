@@ -388,9 +388,9 @@ Python 按**系统 locale 编码**输出（Windows 英文环境是 cp1252），�
 收在一处：每个入口在任何 print 之前调用它，且它同时设 `PYTHONIOENCODING`，
 让子进程（新解释器，各自按 locale 重新决定编码）也用 UTF-8。
 
-**版本目录名必须等于该份代码声明的版本。** `versions/2.8.0` 这个名字的全部意义是
-"这份代码的行为就是 2.8.0"；tag 与 `CONTRACT_VERSION` 对不上时，安装器直接拒绝。
-用户界面上只有版本号（`agentc install 2.8.0`），远端地址在首次安装时记入
+**版本目录名必须等于该份代码声明的版本。** `versions/0.2.0` 这个名字的全部意义是
+"这份代码的行为就是 0.2.0"；tag 与 `CONTRACT_VERSION` 对不上时，安装器直接拒绝。
+用户界面上只有版本号（`agentc install 0.2.0`），远端地址在首次安装时记入
 `~/.agent-contract/config`，不要求每次输入。
 
 **`extractors/` 不是一层。** 它只是"事实的唯一产出口"。

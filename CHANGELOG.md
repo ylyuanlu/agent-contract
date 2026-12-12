@@ -3,7 +3,16 @@
 格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## 未发布
+## 0.1.0 - 2026-12-12
+
+首个版本：契约层自身完整（判据、格式、机制、空模板、评估用例），**尚未由真实项目验证**。
+
+- 三层职责与单向依赖
+- 双判据准入（缺 `failure_mode` 或 `retirement_signal` 即拒收）
+- `enforcer` 三方校验与项目层检查插件协议
+- facts / ledger 分层与漂移检查
+- 多 host 投影（`projection.hosts[]`），默认只投 `AGENTS.md`
+- 删除测试（`retest`）与退役审计（`audit`）
 
 ### 变更
 
@@ -21,7 +30,7 @@
 - **默认加载点收敛为 `AGENTS.md` 一个**（原为 `.trae/rules/` + `AGENTS.md` 两份）。
   框架的约束没有作用域维度，两份投影只是把同一份内容放两处：
   会漂移，还双倍消耗平台的规则体积上限。
-  移除 `.trae/knowledge` 投影（v0.1 遗留，无平台读取证据）。
+  移除 `.trae/knowledge` 投影（初版遗留，无平台读取证据）。
   决策见 `DECISIONS.md` D10，落地条件见 `ROADMAP.md` 欠账 C。
 - `init` 完成后提示 Trae 用户打开「规则与记忆 > 导入设置」里的
   「将 AGENTS.md 包含在上下文中」——Trae 默认不导入 `AGENTS.md`，
@@ -38,7 +47,7 @@
   统一改为 `utf-8-sig`，对无 BOM 的文件行为不变。
 - `init --help` 不再把 `--help` 当成目录名创建；`<子命令> --help` 只打印用法，不再透传。
 - README 与代码不一致处：CI 片段改用 `installer.py` 的参数、命令表去掉 `agentc install`
-  不支持的 `--no-path`、示例版本号改为实际存在的 `2.0.0`。
+  不支持的 `--no-path`、示例版本号改为实际存在的版本。
 
 ### 新增
 
@@ -59,14 +68,3 @@
 - 评估用例 `BOM-01`：规则文件带 UTF-8 BOM 时门禁仍必须看到约束。
   评估器同步新增 `bom:<路径>` 伪步骤，用于把夹具重写成带 BOM 的形式——
   用例源码本身保持干净 UTF-8，否则"文件带 BOM"这件事就藏在夹具里，看不出在测什么。
-
-## 2.0.0 - 2026-12-11
-
-首个版本：契约层自身完整（判据、格式、机制、空模板、评估用例），尚未由真实项目验证。
-
-- 三层职责与单向依赖
-- 双判据准入（缺 `failure_mode` 或 `retirement_signal` 即拒收）
-- `enforcer` 三方校验与项目层检查插件协议
-- facts / ledger 分层与漂移检查
-- 多 host 投影（`projection.hosts[]`）
-- 删除测试（`retest`）与退役审计（`audit`）
