@@ -16,6 +16,7 @@
 不匹配终端文本——文本措辞会变，数据不会。
 """
 
+import codecs
 import json
 import os
 import re
@@ -113,6 +114,7 @@ def run_steps(root, steps):
 
     步骤可以是命令，也可以是伪命令：
         "tamper:<相对路径>"  往文件末尾追加一行，用于制造手改事实的场景
+        "bom:<相对路径>"     把文件重写成带 UTF-8 BOM 的形式（Windows 编辑器常见写法）
         "via-symlink:<子命令>"  经由软链入口调用
         "via-cp1252:<子命令>"  在非 UTF-8 的 locale 下调用
     """
@@ -125,6 +127,19 @@ def run_steps(root, steps):
             with open(path, "a", encoding="utf-8") as f:
                 f.write("\n<!-- 手改的内容 -->\n")
             out.append((0, "tampered %s" % rel))
+            continue
+        if isinstance(step, str) and step.startswith("bom:"):
+            # 造一个带 BOM 的文件。用例源码本身必须是干净的 UTF-8——
+            # 否则"文件带 BOM"这件事就藏在夹具里，看不出来是在测什么。
+            rel = step[len("bom:"):]
+            path = os.path.join(root, rel)
+            with open(path, "rb") as f:
+                data = f.read()
+            if data.startswith(codecs.BOM_UTF8):
+                data = data[len(codecs.BOM_UTF8):]
+            with open(path, "wb") as f:
+                f.write(codecs.BOM_UTF8 + data)
+            out.append((0, "bom %s" % rel))
             continue
         if isinstance(step, str) and step.startswith("via-symlink:"):
             # 经由软链入口调用。安装后的 `agentc` 与 versions/<ver>/current 都是

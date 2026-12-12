@@ -1,0 +1,13 @@
+{
+  "id": "BOM-01-bom-rule-still-gated",
+  "desc": "规则文件带 UTF-8 BOM 时，门禁必须照样看到里面的约束（否则约束静默消失）",
+  "steps": ["bom:.agent-contract/rules/good.md", "check"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["[gate] 1 条约束全部满足双判据"],
+    "report": {
+      "fail": 0,
+      "accepted": ["BOM-01"]
+    }
+  }
+}

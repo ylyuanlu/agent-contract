@@ -57,9 +57,14 @@ class Context:
         return os.path.join(self.scope_root, *parts)
 
     def read(self, path):
-        """读取文本，失败返回空串（不抛异常，由调用方判断）。"""
+        """读取文本，失败返回空串（不抛异常，由调用方判断）。
+
+        用 utf-8-sig：带 BOM 的源文件按 utf-8 读会把 \ufeff 留在首行，
+        行首锚定的正则（package / import / 注解）会全部匹配失败——
+        抽取结果静默变空，而不是报错。
+        """
         try:
-            with open(path, encoding="utf-8", errors="ignore") as f:
+            with open(path, encoding="utf-8-sig", errors="ignore") as f:
                 return f.read()
         except OSError:
             return ""

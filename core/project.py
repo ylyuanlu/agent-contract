@@ -162,8 +162,14 @@ def write_text(path, content):
 
 
 def read_text(path):
+    """读真源内容。
+
+    用 utf-8-sig：带 BOM 的源文件按 utf-8 读会把 \ufeff 留在开头，
+    投影出来的加载点中间就会夹一个不可见字符——agent 读到的内容与真源不一致，
+    但逐行比对看不出来。
+    """
     try:
-        with open(path, encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8-sig", errors="ignore") as f:
             return f.read()
     except OSError:
         return ""

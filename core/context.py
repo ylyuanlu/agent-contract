@@ -88,15 +88,24 @@ class Report:
 
 
 def read_text(path):
+    """读文本内容。
+
+    用 utf-8-sig 而不是 utf-8：带 BOM 的文件（Windows 记事本、部分编辑器默认写 BOM）
+    如果按 utf-8 读，BOM 会作为 \ufeff 留在首行，把 `## ARCH-01` 变成 `\ufeff## ARCH-01`，
+    标题识别失败——**整条约束从门禁里消失，而且不报错**。
+    约束静默失效比报错严重得多。utf-8-sig 对无 BOM 的文件行为不变。
+    """
     try:
-        with open(path, encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8-sig", errors="ignore") as f:
             return f.read()
     except OSError:
         return ""
 
 
 def load_json(path):
-    with open(path, encoding="utf-8") as f:
+    # 同上：项目层的 project.json 可能被 Windows 编辑器存成带 BOM，按 utf-8 读会抛
+    # JSONDecodeError，报错信息还指不到"是 BOM"。
+    with open(path, encoding="utf-8-sig") as f:
         return json.load(f)
 
 

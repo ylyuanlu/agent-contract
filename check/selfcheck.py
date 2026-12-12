@@ -61,7 +61,9 @@ def scan(root):
     hits = []
     for path in _iter_files(root):
         try:
-            with open(path, encoding="utf-8", errors="ignore") as f:
+            # utf-8-sig：带 BOM 时按 utf-8 读不会报错，但首行会多出 \ufeff，
+            # 恰好落在这个词上的技术栈标识就会漏检。
+            with open(path, encoding="utf-8-sig", errors="ignore") as f:
                 lines = f.readlines()
         except OSError:
             continue
