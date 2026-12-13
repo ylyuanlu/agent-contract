@@ -12,13 +12,13 @@
 
 ```bash
 agentc ls-remote        # 看有哪些版本可装
-agentc install 0.1.0    # 装某个版本
+agentc install 0.2.0    # 装某个版本
 agentc install          # 装最新
-agentc use 0.1.0        # 切换全局默认
+agentc use 0.2.0        # 切换全局默认
 agentc ls               # 已装了什么
 ```
 
-版本号写 `0.1.0` 或 `v0.1.0` 都行，内部会把两种 tag 命名都试一遍。
+版本号写 `0.2.0` 或 `v0.2.0` 都行，内部会把两种 tag 命名都试一遍。
 
 **`use` 会先装后切**：目标版本没装就先把它装下来，再切过去。
 "用这个版本"是一句话，不该让用户自己拆成 install + use 两步。
@@ -48,7 +48,7 @@ agentc remote set <新地址>  # 换仓库地址
 
 ## 版本是什么
 
-**版本 = 仓库某个 tag 的代码快照。** `versions/0.1.0/` 里就是 `git checkout v0.1.0`
+**版本 = 仓库某个 tag 的代码快照。** `versions/0.2.0/` 里就是 `git checkout v0.2.0`
 之后的那份文件，约 340 KB，与别的版本完全独立。
 
 为什么是副本而不是"一份仓库切 tag"：切 tag 会让两个终端、或 agent 的并行检查
@@ -115,7 +115,7 @@ cd ~/dev/agent-contract && agentc install --local
 ERROR: tag v9.9.9 与代码里的 CONTRACT_VERSION 0.3.0 不一致，拒绝安装
 ```
 
-这条不是刁难。`versions/0.1.0` 这个名字的全部意义就是"这份代码的行为就是 0.1.0"；
+这条不是刁难。`versions/0.2.0` 这个名字的全部意义就是"这份代码的行为就是 0.2.0"；
 tag 和代码对不上时，这个对应关系就断了，装进去等于给版本号撒谎。
 
 ## 升级与回滚

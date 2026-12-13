@@ -348,11 +348,15 @@ def case_use_installs_if_missing():
     home = os.path.join(tmp, "ac")
     env = {"AC_HOME": home}
 
-    # 先装一个版本，同时把远端记成这个本地仓
+    # 只装 0.2.0（--ref 指到那个 tag），远端记成这个本地仓。
+    # 刻意**不装** 0.3.0：否则 use 0.3.0 走的是"已装"分支，
+    # 测不到"没装就装"这条路径（那样这条用例是假绿）。
     code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
-                      "--from-git", repo], cwd=ROOT)
+                      "--from-git", repo, "--ref", "v0.2.0"], cwd=ROOT)
     if code != 0:
         return "安装器失败：%s" % out
+    if os.path.exists(os.path.join(home, "versions", "0.3.0")):
+        return "前置条件不对：0.3.0 不该被装上"
 
     # use 一个没装的版本：应当装上并切换
     code, out = _agentc(home, ["use", "0.3.0"])
