@@ -98,14 +98,28 @@ def install(opts):
         kit.check_tag(opts["ref"], version)
 
         # 3) 快照到版本目录
-        kit.snapshot(src, prefix, version, force=opts["force"])
+        dest = kit.snapshot(src, prefix, version, force=opts["force"])
 
-        # 4) 装 agentc。入口取**安装器自己**的那份，不是快照里的——
-        #    入口是版本无关的调度器，而历史版本的 shell/ 里没有 agentc.py，
-        #    从快照取会让"首次就装历史版本"失败。
-        bin_dir = kit.install_launchers(ROOT, prefix)
+        # 4) 装 agentc。入口取**这份代码**的那份。
+        #    来源优先级：快照 → 安装器自己。
+        #
+        #    为什么优先快照：入口里的命令（help / install / use / remote）
+        #    都实现在入口自己里，所以入口的版本决定这些命令的行为。
+        #    用旧安装器装新版本时，若拿安装器自己那份旧入口，
+        #    用户拿到的是"装了但没生效"——help 还是旧格式，use 也不会自动装。
+        #
+        #    为什么快照优先可能失败：历史版本的 shell/ 里没有 agentc.py
+        #    （统一入口是后来才有的），那时退回安装器自己那份。
+        if not kit.install_launchers(dest, prefix, fallback=ROOT):
+            kit.install_launchers(ROOT, prefix)
+        bin_dir = os.path.join(prefix, "bin")
         kit.say("==> 安装 agentc")
         kit.say("    %s" % bin_dir)
+
+        # 4b) 已装版本里若有更新的入口，一并刷新（回滚时不该降级入口，
+        #     所以取的是最新那个版本，不是刚装的那个）。
+        if kit.refresh_launchers(prefix):
+            kit.say("    入口已更新")
 
         # 5) 默认版本：current 是**文本文件**，内容就是版本号。
         #    不用符号链接——Windows 建链接要管理员/开发者模式，

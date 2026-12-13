@@ -198,6 +198,8 @@ def _install_version(want, force=False, local_install=False):
             kit.write_current(ROOT, ver)
             say("已设为默认版本：%s" % ver)
         say("已安装 agent-contract %s -> %s" % (ver, dest))
+        if kit.refresh_launchers(ROOT):
+            say("入口已更新")
         return ver
     finally:
         if tmp:

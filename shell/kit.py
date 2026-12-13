@@ -337,13 +337,18 @@ def setup_path(bin_dir, no_path=False):
 
 # ---------------------------------------------------------------- 安装动作
 
-def install_launchers(src_repo_root, root):
-    """把入口装到 <安装根>/bin/。
+def install_launchers(src_repo_root, root, fallback=None):
+    """把入口装到 <安装根>/bin/。返回是否装成功。
 
-    src_repo_root 是**安装器自己那份**代码的仓根，不是被装的版本快照。
-    入口是版本无关的调度器——它要能调度任何已装版本，包括比它新的。
-    从快照里取入口，会让"首次就装一个历史版本"直接失败：旧 tag 的
-    shell/ 里没有 agentc.py。
+    src_repo_root 是提供入口的仓根（**含 shell/ 与仓根的 console.py**）。
+
+    fallback 是备用来源：src_repo_root 里缺入口时改用它。
+    典型场景——历史版本的 shell/ 里没有 agentc.py（统一入口是后来才有的），
+    装那种版本就得退回安装器自己那份，否则"首次就装历史版本"直接失败。
+
+    **五份文件必须来自同一个版本**，不能逐个文件挑来源：
+    新入口配旧 kit.py，新入口调 kit 里没有的函数就崩。
+    所以先整体试 src_repo_root，不成套才整体换 fallback。
 
     入口有五份，但只有两份有逻辑：
         agentc.py    版本调度（唯一实现）
@@ -352,22 +357,97 @@ def install_launchers(src_repo_root, root):
         agentc.cmd   Windows 薄壳（cmd）
         console.py   输出编码（契约层与安装层共用）
     """
+    def complete(base):
+        """base 这份代码里，五份入口是否齐全。"""
+        for name in LAUNCHER_FILES:
+            if not os.path.isfile(os.path.join(base, "shell", name)):
+                return False
+        return os.path.isfile(os.path.join(base, "console.py"))
+
+    if not complete(src_repo_root):
+        if not fallback or not complete(fallback):
+            die("安装器缺少入口文件（shell/ 下要有 %s，仓根要有 console.py）"
+                % "、".join(LAUNCHER_FILES))
+        src_repo_root = fallback
+
     bin_dir = os.path.join(root, "bin")
     os.makedirs(bin_dir, exist_ok=True)
     for name in LAUNCHER_FILES:
-        src = os.path.join(src_repo_root, "shell", name)
-        if not os.path.isfile(src):
-            die("安装器缺少 shell/%s" % name)
-        shutil.copyfile(src, os.path.join(bin_dir, name))
+        shutil.copyfile(os.path.join(src_repo_root, "shell", name),
+                        os.path.join(bin_dir, name))
     # console.py 在仓根（契约层与安装层共用），装好后要跟入口同目录
-    console_src = os.path.join(src_repo_root, "console.py")
-    if not os.path.isfile(console_src):
-        die("安装器缺少 console.py")
-    shutil.copyfile(console_src, os.path.join(bin_dir, "console.py"))
+    shutil.copyfile(os.path.join(src_repo_root, "console.py"),
+                    os.path.join(bin_dir, "console.py"))
     if os.name != "nt":
         os.chmod(os.path.join(bin_dir, "agentc"), 0o755)
         os.chmod(os.path.join(bin_dir, "agentc.py"), 0o755)
-    return bin_dir
+    return True
+
+
+def _ver_key(v):
+    """版本号转成可比较的元组。认不出来返回 None。"""
+    m = re.match(r"^(\d+)\.(\d+)\.(\d+)", v)
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def refresh_launchers(root):
+    """把入口更新成"已装版本里最新的那个"提供的入口。返回是否刷新了。
+
+    入口里的命令——help / install / use / remote——都实现在**入口自己**里，
+    只有项目命令才转发给快照。所以入口的版本决定这些命令的行为：
+    装完新版本却不更新入口，用户拿到的是"装了但没生效"——
+    help 还是旧格式，use 也不会自动装。
+
+    取**最新已装版本**的入口，而不是刚装那个：
+    装一个旧版本（回滚）不该把入口降级回去。
+
+    这个函数放在 kit 里，是为了让**安装器和入口都能调它**：
+    安装器（首次安装、升级）与入口（agentc install）都要刷新。
+
+    历史版本的 shell/ 里没有 agentc.py（统一入口是后来才有的），
+    那种版本不参与竞争。返回是否刷新了。
+    """
+    versions_dir = os.path.join(root, "versions")
+    if not os.path.isdir(versions_dir):
+        return False
+    best = None
+    best_key = None
+    for name in sorted(os.listdir(versions_dir)):
+        d = os.path.join(versions_dir, name)
+        if not os.path.isdir(d):
+            continue
+        if not os.path.isfile(os.path.join(d, "shell", "agentc.py")):
+            continue
+        k = _ver_key(name)
+        if k is None:
+            continue
+        if best_key is None or k > best_key:
+            best_key, best = k, d
+    if best is None:
+        return False
+
+    shell = os.path.join(best, "shell")
+    need = [os.path.join(shell, "agentc.py"),
+            os.path.join(shell, "kit.py"),
+            os.path.join(best, "console.py")]
+    if not all(os.path.isfile(p) for p in need):
+        return False
+    bin_dir = os.path.join(root, "bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    for p in need:
+        shutil.copyfile(p, os.path.join(bin_dir, os.path.basename(p)))
+    for name in ("agentc", "agentc.cmd"):
+        p = os.path.join(shell, name)
+        if os.path.isfile(p):
+            shutil.copyfile(p, os.path.join(bin_dir, name))
+    if os.name != "nt":
+        for name in ("agentc", "agentc.py"):
+            p = os.path.join(bin_dir, name)
+            if os.path.isfile(p):
+                os.chmod(p, 0o755)
+    return True
 
 
 def snapshot(src, root, version, force=False):

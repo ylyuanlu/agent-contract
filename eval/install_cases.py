@@ -336,6 +336,111 @@ def case_current_is_text_file():
     return None
 
 
+def case_old_launcher_upgrade_path():
+    """用**旧入口 + 旧 kit.py** 装新版本：入口不会自动更新——这是架构决定的。
+
+    旧入口与它依赖的零件里都没有刷新逻辑，而它要刷新的正是自己。
+    这不是 bug，是"入口自带命令实现"这个架构的必然结果：
+    旧代码没有那段逻辑，任何"让旧代码做新事"的办法都不存在。
+
+    所以升级路径必须显式：用**安装器**装（安装器每次装版本都跑，
+    且用的是新代码，它能把快照里的新入口装上去）。
+    这条用例锁住这个事实，免得以后有人以为 `agentc install`
+    就能把旧入口换新——它换不了。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    repo = _make_repo(tmp, [("v0.3.0", "0.3.0")])
+    home = os.path.join(tmp, "ac")
+    entry = os.path.join(home, "bin", "agentc.py")
+
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo, "--ref", "v0.3.0"], cwd=ROOT)
+    if code != 0:
+        return "安装失败：%s" % out
+
+    # 把入口和 kit.py 都换成**真的旧版**（v0.1.0 的）
+    for name in ("agentc.py", "kit.py"):
+        old = _run(["git", "show", "v0.1.0:shell/%s" % name], cwd=ROOT)
+        if old[0] != 0:
+            return "取不到 v0.1.0 的 shell/%s：%s" % (name, old[1].strip())
+        with open(os.path.join(home, "bin", name), "w", encoding="utf-8") as f:
+            f.write(old[1])
+
+    # 用旧入口 + 旧 kit.py 装新版本：入口换不了自己
+    code, out = _agentc(home, ["install", "0.3.0", "--force"])
+    if code != 0:
+        return "install 失败：%s" % out
+    with open(entry, encoding="utf-8") as f:
+        if "先装它" in f.read():
+            return "旧入口居然能自己刷新（那说明架构变了，本用例要重写）"
+
+    # 升级路径：再用**安装器**装一次，入口就换新了
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo, "--ref", "v0.3.0"], cwd=ROOT)
+    if code != 0:
+        return "安装器重装失败：%s" % out
+    with open(entry, encoding="utf-8") as f:
+        if "先装它" not in f.read():
+            return "用安装器重装后入口仍是旧的（升级路径不通）"
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_launcher_refreshed_after_install():
+    """装完新版本，入口必须跟着更新。
+
+    入口里的命令（help / install / use / remote）都实现在**入口自己**里，
+    只有项目命令才转发给快照。所以入口的版本决定这些命令的行为——
+    装完新版本却不更新入口，用户拿到的是"装了但没生效"：
+    help 还是旧格式，use 也不会自动装。
+
+    刷新做在**安装器**里：安装器每次装版本都跑，且用的是新代码。
+    只做在入口里不够——用户机器上的入口是当初装的时候带的那份，
+    它自己没有刷新逻辑，用它装新版本时入口永远更新不了（鸡生蛋）。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    repo = _make_repo(tmp, [("v0.2.0", "0.2.0"), ("v0.3.0", "0.3.0")])
+    home = os.path.join(tmp, "ac")
+    entry = os.path.join(home, "bin", "agentc.py")
+
+    # 装 0.3.0：安装器应把入口换成**快照里那份**（0.3.0 的入口）
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo, "--ref", "v0.3.0"], cwd=ROOT)
+    if code != 0:
+        return "安装失败：%s" % out
+
+    # 入口里的 kit.py 必须也是快照那份——它是入口的依赖零件
+    with open(os.path.join(home, "bin", "kit.py"), encoding="utf-8") as f:
+        if "refresh_launchers" not in f.read():
+            return "bin/kit.py 不是快照里那份（缺 refresh_launchers）"
+
+    # 造一个"旧入口"，再用它装新版本
+    with open(entry, encoding="utf-8") as f:
+        text = f.read()
+    with open(entry, "w", encoding="utf-8") as f:
+        f.write(text.replace("先装它", "旧入口占位"))
+
+    # 用这个旧入口装 0.3.0：入口自己会刷新（它自己那份 kit.py 有刷新逻辑）
+    code, out = _agentc(home, ["install", "0.3.0", "--force"])
+    if code != 0:
+        return "install 失败：%s" % out
+    with open(entry, encoding="utf-8") as f:
+        if "先装它" not in f.read():
+            return "装完新版本后入口没更新（仍是旧行为）"
+
+    # 回滚不该把入口降级回去：装个旧版本，入口应仍是最新版的
+    code, out = _agentc(home, ["install", "0.2.0", "--force"])
+    if code != 0:
+        return "安装旧版本失败：%s" % out
+    with open(entry, encoding="utf-8") as f:
+        if "先装它" not in f.read():
+            return "装旧版本把入口降级了（应取最新已装版本的入口）"
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
 def case_use_installs_if_missing():
     """use 一个没装的版本：应该先装上再切过去。
 
@@ -543,6 +648,8 @@ CASES = [
     ("INSTALL-13-use-installs",      case_use_installs_if_missing),
     ("INSTALL-14-remote-fix-path",  case_remote_failure_points_to_fix),
     ("INSTALL-15-use-v-prefix",     case_use_accepts_v_prefix),
+    ("INSTALL-16-launcher-refresh",  case_launcher_refreshed_after_install),
+    ("INSTALL-17-old-launcher-up",   case_old_launcher_upgrade_path),
 ]
 
 
