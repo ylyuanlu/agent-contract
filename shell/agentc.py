@@ -9,10 +9,17 @@ Windows 用 agentc.cmd（cmd 薄壳）调它——两个薄壳里没有逻辑。
 它不是 cli.py 的软链：软链只能指向某一版，而这里要按项目声明的
 contract_version 选版本。
 
-用法：
-    agentc install [--from-git <url>] [--version <ver>] [--force]
-    agentc ls | current | use <ver> | which | doctor | version | help
-    agentc <cli 子命令> ...        其余原样透传给选定版本的 cli.py
+用法（面向使用者）：
+    agentc help                  完整命令清单
+    agentc install [版本] [--local] [--force]
+    agentc ls | current | use <ver> | which | doctor | version
+    agentc init | extract | check | project | query | audit | retest
+        | protect | selfcheck   项目命令，交由选定版本的 cli.py 执行
+
+内部说明（本文件维护者看）：
+    项目命令不在这里实现，而是转交选定版本的 cli.py——版本选择是本入口的唯一职责。
+    `install --local` 装的是快照（复制文件），不是软链：改了工作区的 cli.py
+    要重新 `install --local --force` 才生效。
 
 版本选择顺序（命中即停）：
     1. AC_CONTRACT_VERSION 环境变量
@@ -28,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 # 装到 <安装根>/bin/ 后，kit.py 与 console.py 就在同目录。
 # 在仓里跑时它们分别在 shell/ 与仓根——kit.py 会把两处都放进 sys.path。
@@ -85,6 +93,16 @@ def has_version(v):
     return os.path.isfile(os.path.join(VERSIONS, v, "cli.py"))
 
 
+def _strip_v(v):
+    """版本号两种写法都认：0.1.0 与 v0.1.0。
+
+    目录名一律不带 v（那是 tag 的写法），所以查目录前先剥掉。
+    """
+    if v.startswith("v") and len(v) > 1 and v[1].isdigit():
+        return v[1:]
+    return v
+
+
 def resolve_version():
     """解析出该用哪个版本。返回版本号，或 'MISSING:<版本>'。"""
     env = os.environ.get("AC_CONTRACT_VERSION")
@@ -113,8 +131,8 @@ def cmd_remote(args):
         if u:
             say(u)
         else:
-            say("（尚未配置远端）")
-            say("用法：agentc remote set <git-url>")
+            say("（未记录远端）")
+            say("装其它版本时用得着：agentc remote set <git-url>")
             return 1
         return 0
     if args[0] == "set":
@@ -145,6 +163,16 @@ def cmd_install(args):
             want = a
         i += 1
 
+    _install_version(want, force=force, local_install=local_install)
+    return 0
+
+
+def _install_version(want, force=False, local_install=False):
+    """装一个版本。返回装出来的版本目录名（真实版本号）。
+
+    目录名以这份代码自己声明的 CONTRACT_VERSION 为准，不看用户输入：
+    `install 2.8.0` 只是"去取 v2.8.0"，写进目录名的仍是真实版本。
+    """
     tmp = ""
     try:
         ref = ""
@@ -156,14 +184,10 @@ def cmd_install(args):
             url = kit.read_remote(ROOT)
             if not url:
                 die("尚未配置远端。\n"
-                    "       首次安装由安装器自动记录；也可手动设置：\n"
-                    "         agentc remote set <git-url>\n"
-                    "       本地开发想安装当前工作区：agentc install --local")
+                    "       首次安装时自动记录；地址记错了就改它：\n"
+                    "         agentc remote set <git-url>")
             src, tmp, ref = _fetch(url, want)
 
-        # 版本号以这份代码自己声明的 CONTRACT_VERSION 为准，
-        # 不看用户输入：`agentc install 2.8.0` 只是"去取 v2.8.0"，
-        # 写进目录名的仍是真实版本
         ver = kit.read_version(src)
         if not kit.VERSION_FMT.match(ver):
             die("这份代码读不到合法版本号（CONTRACT_VERSION）")
@@ -174,7 +198,7 @@ def cmd_install(args):
             kit.write_current(ROOT, ver)
             say("已设为默认版本：%s" % ver)
         say("已安装 agent-contract %s -> %s" % (ver, dest))
-        return 0
+        return ver
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -207,7 +231,11 @@ def _fetch(url, want):
             return repo, tmp, want
 
     shutil.rmtree(tmp, ignore_errors=True)
-    die("找不到版本 %s。用 agentc ls-remote 看可用版本。" % want)
+    # 远端本身可能坏了（地址记错、仓库删了）。只说"用 ls-remote 看"会把人
+    # 指进另一条同样失败的命令——两条路都堵死，用户只能干瞪眼。
+    die("找不到版本 %s。\n"
+        "       先看远端上有什么：agentc ls-remote\n"
+        "       远端地址不对就改它：agentc remote set <git-url>" % want)
 
 
 def cmd_ls():
@@ -232,8 +260,19 @@ def cmd_use(args):
     if not args:
         die("用法: agentc use <版本>")
     v = args[0]
-    if not has_version(v):
-        die("未安装版本 %s（已安装：%s）" % (v, installed_joined()))
+    if not has_version(_strip_v(v)):
+        # 没装就装。用户说"用这个版本"是一句话，
+        # 让他自己拆成 use + install 两步是把内部结构漏给了用户。
+        # 装不上（远端没有这个 tag、远端坏了）再报错，并说清是哪一步。
+        say("版本 %s 未安装，先装它 ..." % v)
+        try:
+            v = _install_version(v)
+        except SystemExit:
+            print("       装不上。用 agentc ls-remote 看远端上有哪些版本。",
+                  file=sys.stderr)
+            raise
+    else:
+        v = _strip_v(v)
     kit.write_current(ROOT, v)
     say("已切换到 %s" % v)
     return 0
@@ -299,7 +338,10 @@ def cmd_ls_remote(args):
         die("尚未配置远端。用法：agentc remote set <git-url>")
     p = kit.run(["git", "ls-remote", "--tags", "--refs", url])
     if p is None or p.returncode != 0:
-        die("读取远端失败：%s" % url)
+        # 多半是地址记错了（装自没有 origin 的目录时会记成本地路径）。
+        # 直接给出改法，别让人自己猜。
+        die("读取远端失败：%s\n"
+            "       地址不对就改它：agentc remote set <git-url>" % url)
     tags = []
     for line in (p.stdout or "").splitlines():
         if "refs/tags/" in line:
@@ -319,22 +361,68 @@ def cmd_ls_remote(args):
     return 0
 
 
+def _disp_width(s):
+    """字符串的显示宽度：CJK 字符占两列。
+
+    帮助文本里混着中文（<目录>、<子命令>），按字符数补空格会歪——
+    眼睛看到的对齐和程序算出来的对齐不是一回事。
+    """
+    w = 0
+    for ch in s:
+        w += 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+    return w
+
+
+def _help_table(rows):
+    """把 (命令, 说明) 排成对齐的两列表。"""
+    width = max(_disp_width(c) for c, _d in rows)
+    out = []
+    for cmd, desc in rows:
+        # 手工补空格：%-*s 按字符数补，对中文无效
+        pad = " " * (width - _disp_width(cmd))
+        out.append("  agentc %s%s  %s" % (cmd, pad, desc))
+    return out
+
+
 def cmd_help():
-    print("""agentc —— agent-contract 版本调度
+    project_rows = [
+        ("init <目录>", "生成项目层骨架，如 agentc init .agent-contract"),
+        ("extract", "抽取事实：脚本从源码算出的真相"),
+        ("project", "投影：真源 → agent 加载点（AGENTS.md）"),
+        ("check", "门禁：约束、证据、漂移、投影、体积"),
+        ("query <子命令>", "按需查事实，不把整份读进上下文"),
+        ("audit", "退役审计清单（只出清单，不改文件）"),
+        ("retest <约束ID>", "删除测试：摘掉一条约束，看世界是否变差"),
+        ("protect", "记录受保护路径基线"),
+        ("selfcheck", "自检契约层自身"),
+    ]
+    version_rows = [
+        ("install [版本]", "安装某个版本（不给版本则装最新）"),
+        ("install --local", "安装当前所在的工作区（开发用）"),
+        ("ls-remote", "列出远端可安装版本"),
+        ("ls", "列出已安装版本"),
+        ("current", "当前默认版本"),
+        ("use <版本>", "切换默认版本"),
+        ("which", "本项目会使用哪个版本"),
+        ("version", "当前会用的契约层版本"),
+    ]
 
-  agentc install [版本]       安装某个版本（不给版本则装最新）
-  agentc install --local      安装当前所在的工作区（开发用）
-  agentc ls-remote            列出远端可安装版本
-  agentc ls                   列出已安装版本
-  agentc current              当前默认版本
-  agentc use <版本>           切换默认版本
-  agentc which                本项目会使用哪个版本（含硬失败校验）
-  agentc doctor               自检安装状态
-  agentc remote [set <url>]   查看 / 设置远端地址
-  agentc version              当前会用的契约层版本
-  agentc <子命令> ...          透传给 cli.py（init/extract/check/project/query/audit/retest/protect/selfcheck）
-
-版本选择：AC_CONTRACT_VERSION > 项目 project.json 的 contract_version > current""")
+    print("agentc —— 工程契约层")
+    print("")
+    print("项目命令（在项目目录里跑）")
+    for ln in _help_table(project_rows):
+        print(ln)
+    print("")
+    print("版本命令（装版本、切版本）")
+    for ln in _help_table(version_rows):
+        print(ln)
+    print("")
+    print("版本选择：AC_CONTRACT_VERSION > 项目 project.json 的 contract_version > current")
+    print("上手：agentc init .agent-contract，然后 agentc project && agentc check")
+    print("")
+    print("出问题时（平时不用管）")
+    print("  agentc doctor            自检安装状态：装了什么、当前用哪个、远端地址")
+    print("  agentc remote set <url>  改记下的仓库地址（远端搬家、或装坏版本时）")
     return 0
 
 

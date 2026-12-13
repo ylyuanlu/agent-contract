@@ -121,6 +121,9 @@ def install(opts):
         if remote:
             kit.write_remote(prefix, remote)
             kit.say("    远端已记录：%s" % remote)
+        else:
+            kit.say("    未记录远端：当前目录不是 git 仓，推不出仓库地址。")
+            kit.say("    要装其它版本时先设地址：agentc remote set <git-url>")
 
         # 7) PATH
         kit.setup_path(bin_dir, opts["no_path"])
@@ -141,10 +144,16 @@ def install(opts):
 
 
 def _remote_of(from_git, src):
-    """这次安装该记下哪个远端地址。
+    """这次安装该记下哪个远端地址。返回空串表示"记不下来"。
 
-    --from-git 就记它；否则记当前仓的 origin。没有 origin 时记本地
-    路径——本地开发仍然可以装本地其它 tag。
+    --from-git 就记它；否则记当前仓的 origin。
+
+    没有 origin 时记本地路径——**前提是它真是个 git 仓**。
+    是 git 仓时本地路径是合法远端（git ls-remote / clone 都认它），
+    本地开发还能装本地其它 tag。
+    不是 git 仓（拷贝、解压来的目录）时本地路径必然失败，
+    记下来只会让用户之后每条远端命令都报错，还得自己猜哪一步坏了。
+    这种情况下宁可现在就说"没记远端"。
     """
     if from_git:
         return from_git
@@ -153,7 +162,11 @@ def _remote_of(from_git, src):
         url = (p.stdout or "").strip()
         if url:
             return url
-    return src
+    # 没有 origin：本地路径只有在它本身是 git 仓时才算合法远端
+    p = kit.run(["git", "-C", src, "rev-parse", "--git-dir"])
+    if p is not None and p.returncode == 0:
+        return src
+    return ""
 
 
 def main(argv):

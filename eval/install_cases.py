@@ -336,6 +336,104 @@ def case_current_is_text_file():
     return None
 
 
+def case_use_installs_if_missing():
+    """use 一个没装的版本：应该先装上再切过去。
+
+    用户说"用 0.2.0"是一句话。让他自己拆成 install + use 两步，
+    是把内部结构漏给了用户——而且 install 不会改 current（只在它为空时设），
+    照着"先 install 再 use"的提示做完，current 还指着旧版本。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    repo = _make_repo(tmp, [("v0.2.0", "0.2.0"), ("v0.3.0", "0.3.0")])
+    home = os.path.join(tmp, "ac")
+    env = {"AC_HOME": home}
+
+    # 先装一个版本，同时把远端记成这个本地仓
+    code, out = _run([sys.executable, INSTALLER, "--prefix", home, "--no-path",
+                      "--from-git", repo], cwd=ROOT)
+    if code != 0:
+        return "安装器失败：%s" % out
+
+    # use 一个没装的版本：应当装上并切换
+    code, out = _agentc(home, ["use", "0.3.0"])
+    if code != 0:
+        return "use 未安装的版本应自动装上，实际失败：%s" % out.strip()
+    if not os.path.isfile(os.path.join(home, "versions", "0.3.0", "cli.py")):
+        return "use 应把版本装下来，实际目录：%s" % os.listdir(
+            os.path.join(home, "versions"))
+    with open(os.path.join(home, "current"), encoding="utf-8") as f:
+        if f.read().strip() != "0.3.0":
+            return "use 之后 current 应为 0.3.0，实际：%r" % f.read().strip()
+
+    # 装不上时必须失败，且说清是哪一步不行
+    code, out = _agentc(home, ["use", "9.9.9"])
+    if code == 0:
+        return "远端没有的版本应失败，实际退出码 0：%s" % out.strip()
+    if "ls-remote" not in out:
+        return "装不上时应指向 agentc ls-remote，实际：%s" % out.strip()
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_use_accepts_v_prefix():
+    """use 要认 v0.1.0 这种写法（install / ls-remote 都认）。
+
+    版本目录名不带 v（那是 tag 的写法），所以查目录前要剥掉。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    home = os.path.join(tmp, "ac")
+    code, out = _install(home, "0.1.0")
+    if code != 0:
+        return "安装失败：%s" % out
+
+    code, out = _agentc(home, ["use", "v0.1.0"])
+    if code != 0:
+        return "use v0.1.0 应成功，实际失败：%s" % out.strip()
+    with open(os.path.join(home, "current"), encoding="utf-8") as f:
+        if f.read().strip() != "0.1.0":
+            return "current 应记为 0.1.0（目录名不带 v），实际：%r" % f.read().strip()
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
+def case_remote_failure_points_to_fix():
+    """远端坏了，错误信息必须指向"改远端"这唯一出路。
+
+    远端地址是安装时自动记下的，可能记错（装了没有 origin 的目录、
+    仓库搬家）。这时每条远端命令都会失败。如果报错只说"用 ls-remote 看"，
+    而 ls-remote 自己同样失败，用户就被指进了死胡同。
+    """
+    tmp = tempfile.mkdtemp(prefix="ac-inst-")
+    home = os.path.join(tmp, "ac")
+    code, out = _install(home, "0.1.0")
+    if code != 0:
+        return "安装失败：%s" % out
+
+    # 把远端改成一个不可达的地址，模拟"地址记错了"
+    code, out = _agentc(home, ["remote", "set", os.path.join(tmp, "no-such-repo")])
+    if code != 0:
+        return "remote set 失败：%s" % out
+
+    # ls-remote 失败时必须说得出怎么改
+    code, out = _agentc(home, ["ls-remote"])
+    if code == 0:
+        return "远端不可达时 ls-remote 应失败，实际退出码 0：%s" % out.strip()
+    if "remote set" not in out:
+        return "ls-remote 报错应指向 agentc remote set，实际：%s" % out.strip()
+
+    # install 失败时也必须说得出怎么改
+    code, out = _agentc(home, ["install", "0.2.0"])
+    if code == 0:
+        return "远端不可达时 install 应失败，实际退出码 0：%s" % out.strip()
+    if "remote set" not in out:
+        return "install 报错应指向 agentc remote set，实际：%s" % out.strip()
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    return None
+
+
 def case_launchers_present():
     """装完必须有两份入口：POSIX 薄壳与 Windows 薄壳。
 
@@ -438,6 +536,9 @@ CASES = [
     ("INSTALL-10-launchers-present", case_launchers_present),
     ("INSTALL-11-launcher-own-root", case_launcher_finds_own_root),
     ("INSTALL-12-legacy-source",     case_install_legacy_source),
+    ("INSTALL-13-use-installs",      case_use_installs_if_missing),
+    ("INSTALL-14-remote-fix-path",  case_remote_failure_points_to_fix),
+    ("INSTALL-15-use-v-prefix",     case_use_accepts_v_prefix),
 ]
 
 

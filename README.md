@@ -19,7 +19,7 @@
 **下文命令一律写作 `agentc <子命令>`**——装好之后它在 PATH 上。
 没装的话，**项目命令**（`init` `extract` `check` `project` `query` `audit` `retest` `protect` `selfcheck`）
 可以用 `python <框架路径>/cli.py <子命令>` 等价替代（Windows 上是 `python`，POSIX 上是 `python3`，
-两个名字都认）；**安装与版本命令**（`install` `ls` `use` `ls-remote` `remote` `doctor` `which` `current`）
+两个名字都认）；**安装与版本命令**（`install` `ls` `use` `ls-remote` `doctor` `which` `current` `remote`）
 只有 `agentc` 有，`cli.py` 里没有对应实现。
 
 **目录**：[前置要求](#前置要求) · [安装](#安装) · [快速开始](#快速开始) ·
@@ -546,7 +546,6 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 | `retest <ID>` | 删除测试：摘掉一条约束，跑 check 看是否退化 |
 | `protect` | 记录受保护路径基线 |
 | `selfcheck` | 自检契约层自身：是否出现技术栈标识或领域概念 |
-| `version` | 打印当前生效的契约层版本 |
 
 `check` 可加 `--skip a,b` 跳过指定检查模块（`retest` 内部用它在删除测试时跳过投影比对）。
 
@@ -557,12 +556,20 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 | `install [版本]` | 装某个版本，不给版本则装最新；`--local` 装当前工作区；`--force` 覆盖已存在版本 |
 | `ls-remote` | 列远端可安装版本 |
 | `ls` | 列已安装版本 |
-| `use <版本>` | 切全局默认版本 |
+| `use <版本>` | 切全局默认版本。没装的话会先把它装上 |
 | `current` | 打印全局默认版本 |
 | `which` | 打印本项目会用哪个版本、以及为什么 |
-| `doctor` | 安装自检：安装根 / python / 已装版本 / `current` / 本项目声明 / 将使用 |
-| `remote [set <地址>]` | 查看或修改记住的仓库地址 |
 | `version` / `help` | 版本号 / 用法 |
+
+仓库地址**不用管**：安装时自动记下（当前仓的 `origin`），之后 `install` / `ls-remote` 直接用。
+
+### 出问题时
+
+| 命令 | 作用 |
+|---|---|
+| `doctor` | 看安装状态：装了什么、当前用哪个、远端地址 |
+| `remote` | 看记住的仓库地址 |
+| `remote set <地址>` | 改仓库地址（远端搬家、或装自没有 `origin` 的目录时） |
 
 `--prefix` / `--no-path` / `--from-git` / `--ref` 是 `installer.py` 的参数（首次安装与 CI 用），
 `agentc install` 不接受它们。
