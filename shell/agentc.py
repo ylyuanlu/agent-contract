@@ -37,6 +37,16 @@ import sys
 import tempfile
 import unicodedata
 
+# 这个入口是哪一版的。
+#
+# 入口里的命令（help / install / use / remote）都实现在入口自己里，
+# 只有项目命令才转发给快照——所以**入口的版本决定这些命令的行为**。
+# 装完新版本却不更新入口，用户拿到的是"装了但没生效"。
+#
+# 这个常量让"入口是哪一版的"可以被查出来：agentc doctor 报它，
+# 评估用例也靠它断言入口没被降级。
+ENTRY_VERSION_MARKER = "0.2.0"
+
 # 装到 <安装根>/bin/ 后，kit.py 与 console.py 就在同目录。
 # 在仓里跑时它们分别在 shell/ 与仓根——kit.py 会把两处都放进 sys.path。
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -321,6 +331,7 @@ def cmd_which():
 def cmd_doctor():
     say("安装根：%s" % ROOT)
     say("python：%s" % sys.version.split()[0])
+    say("入口版本：%s" % ENTRY_VERSION_MARKER)
     say("已安装：%s" % installed_joined())
     say("current：%s" % (kit.read_current(ROOT) or "（未设置）"))
     say("本项目声明：%s" % project_version())

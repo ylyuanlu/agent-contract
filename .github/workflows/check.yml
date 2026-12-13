@@ -36,7 +36,15 @@ jobs:
             py: python
 
     steps:
+      # fetch-depth: 0 —— 取完整历史与 tag。
+      #
+      # 默认的 fetch-depth: 1 只取一个提交，**不带 tag**。
+      # 版本是这个框架的核心概念（版本 = 某个 tag 的快照），
+      # 拿不到 tag 就等于看不见版本历史：check_tag 的校验没法测，
+      # 将来要用历史版本时也用不了。
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:

@@ -152,6 +152,13 @@ python3 installer.py                    # 重装，入口会换成最新的
 才退回安装器自己那份）。五份入口文件必须来自同一个版本——新入口配旧 kit.py，
 新入口调 kit 里没有的函数就崩。
 
+入口是哪一版的，看 `agentc doctor` 报的「入口版本」。
+
+**发版时注意**：版本号写在两处——`core/context.py` 的 `CONTRACT_VERSION`
+（契约层版本）与 `shell/agentc.py` 的 `ENTRY_VERSION_MARKER`（入口自己属于哪一版）。
+它们本该是同一个数，漏改一处 doctor 就会报错的版本号。
+评估用例 `INSTALL-18` 锁住这一点。
+
 ## 在 CI 里
 
 CI 必须**显式指定版本**，不能用 `current`，否则同一份代码在不同机器上结果不同：
