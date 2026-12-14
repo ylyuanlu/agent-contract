@@ -1,0 +1,15 @@
+{
+  "id": "PROJ-06-fields-kept-out-of-load-point",
+  "desc": "维护字段（retirement_signal 等）不得进加载点，但门禁仍按真源校验",
+  "steps": ["project", "check"],
+  "expect": {
+    "exit": 0,
+    "report": { "fail": 0 },
+    "files_contain": {
+      "AGENTS.md": "failure_mode"
+    },
+    "files_not_contain": {
+      "AGENTS.md": "retirement_signal"
+    }
+  }
+}

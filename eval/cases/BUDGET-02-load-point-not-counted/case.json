@@ -1,0 +1,10 @@
+{
+  "id": "BUDGET-02-load-point-not-counted",
+  "desc": "projection 产出的加载点未被任何 budget.limits 覆盖时必须阻断（否则预算报富余而平台实际截断）",
+  "steps": ["project", "check"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["未被任何 budget.limits 覆盖"],
+    "report": { "fail": 1 }
+  }
+}

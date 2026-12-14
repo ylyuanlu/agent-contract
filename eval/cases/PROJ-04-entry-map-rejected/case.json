@@ -1,0 +1,9 @@
+{
+  "id": "PROJ-04-entry-map-rejected",
+  "desc": "single_file 收到 entry_map 必须明确拒绝（合并成一个文件时改名没有意义）",
+  "steps": ["project"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["不支持 entry_map"]
+  }
+}

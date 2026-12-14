@@ -1,0 +1,12 @@
+{
+  "id": "PROJ-05-order-over-filename",
+  "desc": "加载顺序以 order 声明为准，不再只靠文件名排序（顺序即优先级）",
+  "steps": ["project", "check"],
+  "expect": {
+    "exit": 0,
+    "report": { "fail": 0 },
+    "files_in_order": {
+      "AGENTS.md": ["ZZ-01", "AA-01"]
+    }
+  }
+}

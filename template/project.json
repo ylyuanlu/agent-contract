@@ -2,7 +2,7 @@
   "name": "your-project",
   "description": "项目层配置。路径基准见契约层 CHARTER.md §2：facts_dir/rules_dir/knowledge_dir/ledger_dir 相对本文件；root 指向项目根（相对本文件，项目层在 .agent-contract/ 下时填 ..）；adapters[].root、projection、budget、validation.commands[].cwd、protected.paths 相对项目根。adapters 默认为空——先跑通 init→project→check，再按 _adapter_example 填；_adapter_example 只是示例，机制不读取它。",
 
-  "contract_version": "0.2.0",
+  "contract_version": "0.3.0",
 
   "root": "..",
 
@@ -74,16 +74,16 @@
   ],
 
   "projection": {
-    "_note": "hosts 列出要喂给哪些 agent。真源只有一份，加载点有几个由这里决定。projector 指 projectors/ 下的模块名。默认只投 AGENTS.md——它是跨工具共识入口（Cursor / Codex / Gemini CLI / Copilot / VS Code 都读）。Trae 也读它，但需在「设置 > 规则与记忆 > 导入设置」打开「将 AGENTS.md 包含在上下文中」。不要为每个平台各投一份：同一份内容放多处会漂移，还双倍消耗平台的规则体积上限。判据见 CHARTER.md §1.3、DECISIONS.md D10。",
+    "_note": "hosts 列出要喂给哪些 agent。真源只有一份，加载点有几个由这里决定。projector 指 projectors/ 下的模块名。默认只投 AGENTS.md——它是跨工具共识入口（Cursor / Codex / Gemini CLI / Copilot / VS Code 都读）。Trae 也读它，但需在「设置 > 规则与记忆 > 导入设置」打开「将 AGENTS.md 包含在上下文中」。不要为每个平台各投一份：同一份内容放多处会漂移，还双倍消耗平台的规则体积上限。sources 的选材键：only（白名单）/ include（强制加入，用于入口文件）/ exclude（排除）。fields 控制下发哪些约束字段——evidence/retirement_signal 是给门禁看的，不进加载点。判据见 CHARTER.md §1.3、DECISIONS.md D10。",
     "hosts": [
       {
         "projector": "single_file",
         "target": "AGENTS.md",
         "sources": [
-          { "dir": "rules",     "ext": ".md" },
-          { "dir": "knowledge", "ext": ".md" }
+          { "dir": "rules", "ext": ".md", "include": ["_entry.md"] }
         ],
-        "entry_map": { "rules/_entry.md": "rules/00-workspace.md" },
+        "order": ["_entry.md"],
+        "fields": ["statement", "failure_mode", "escalation"],
         "skip": [],
         "header": "# 项目工程契约\n\n> 本文件由 agent-contract 投影生成，不要手工编辑。\n"
       }
@@ -91,11 +91,11 @@
   },
 
   "budget": {
-    "_note": "体积预算，按平台真实读取口径算：dirs + extra_files + host_files 的合计。平台对规则总体积有硬限制，超了会截断——被截断的部分不是没生效，是 agent 以为没有这条约束。host_files 填平台会读、但框架不生成的文件（手工建的），它们同样占额度，不算就会误报富余。dirs 递归计算。",
-    "dirs": [],
-    "extra_files": ["AGENTS.md"],
-    "host_files": ["CLAUDE.md", "CLAUDE.local.md", ".github/copilot-instructions.md"],
-    "limit_bytes": 32768
+    "_note": "体积预算，按加载点分池，因为平台对不同加载点的上限本来就不同：合并型入口一次全量注入，目录型规则槽只在相关文件被触碰时才带进来。一个标量管全部会让小的那个挤死、大的那个放过。paths 里是目录就递归算（平台读规则目录是递归的）；平台会读但框架不生成的文件（手工建的 CLAUDE.md 之类）也要单独列一条，它们同样占额度。超限即阻断：被截断的部分不是没生效，是 agent 以为没有这条约束。启用目录型加载点时记得给它也加一条。",
+    "limits": [
+      { "name": "agents-md", "paths": ["AGENTS.md"], "limit_bytes": 32768 },
+      { "name": "host-files", "paths": ["CLAUDE.md", "CLAUDE.local.md", ".github/copilot-instructions.md"], "limit_bytes": 32768 }
+    ]
   },
 
   "validation": {

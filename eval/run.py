@@ -76,7 +76,7 @@ def build_project(cid, case, workdir):
     else:
         cfg = {
             "name": cid,
-            "contract_version": "0.2.0",
+            "contract_version": "0.3.0",
             "root": "..",
             "facts_dir": "facts",
             "rules_dir": "rules",
@@ -281,6 +281,32 @@ def check_expect(case, steps_out, root):
         with open(p, encoding="utf-8", errors="ignore") as f:
             if needle not in f.read():
                 errs.append("文件 %s 应包含 %r" % (rel, needle))
+
+    for rel, needle in (exp.get("files_not_contain") or {}).items():
+        p = os.path.join(root, rel)
+        if not os.path.isfile(p):
+            errs.append("文件应存在：%s" % rel)
+            continue
+        with open(p, encoding="utf-8", errors="ignore") as f:
+            if needle in f.read():
+                errs.append("文件 %s 不应包含 %r" % (rel, needle))
+
+    # 顺序断言：这些片段必须在文件里按给定先后出现。
+    # 加载顺序就是优先级，用普通 contains 断言测不出来。
+    for rel, needles in (exp.get("files_in_order") or {}).items():
+        p = os.path.join(root, rel)
+        if not os.path.isfile(p):
+            errs.append("文件应存在：%s" % rel)
+            continue
+        with open(p, encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        pos = -1
+        for needle in needles:
+            idx = text.find(needle, pos + 1)
+            if idx < 0:
+                errs.append("文件 %s 里 %r 未按期望顺序出现" % (rel, needle))
+                break
+            pos = idx
     return errs
 
 

@@ -12,7 +12,7 @@ import os
 import re
 
 SCHEMA_VERSION = "1.0"
-CONTRACT_VERSION = "0.2.0"
+CONTRACT_VERSION = "0.3.0"
 
 # 契约层变更时递增。项目层在 project.json 里记录它依赖的版本，
 # 版本不匹配时 check 告警——契约层演进不该静默弄坏已有项目层。
@@ -107,6 +107,41 @@ def load_json(path):
     # JSONDecodeError，报错信息还指不到"是 BOM"。
     with open(path, encoding="utf-8-sig") as f:
         return json.load(f)
+
+
+FRONTMATTER_RE = re.compile(r"\A\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*\r?\n", re.S)
+FRONTMATTER_LINE_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_-]*)\s*[:：]\s*(.*?)\s*$")
+
+
+def parse_frontmatter(text):
+    """解析文件头 frontmatter，返回 (字段, 去掉 frontmatter 的正文, 无法解析的行)。
+
+    写法只支持 `key: value` 与 `key: a, b`——本框架不引入 YAML 依赖，
+    嵌套结构一律不支持。无法解析的行原样返回，由调用方决定拒收还是忽略：
+    **静默丢掉一行 frontmatter 等于静默丢掉一条作用域声明**，比报错严重。
+
+    frontmatter 只在文件最开头（允许一行 BOM）才认。正文中间出现的 `---`
+    是 Markdown 分隔线，不是 frontmatter。
+    """
+    m = FRONTMATTER_RE.match(text)
+    if not m:
+        return {}, text, []
+    fields = {}
+    bad = []
+    for line in m.group(1).splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        lm = FRONTMATTER_LINE_RE.match(line)
+        if not lm:
+            bad.append(line)
+            continue
+        fields[lm.group(1)] = lm.group(2).strip()
+    return fields, text[m.end():], bad
+
+
+def frontmatter_active(text):
+    """文件是否带 frontmatter 块（哪怕里面是空的）。"""
+    return bool(FRONTMATTER_RE.match(text))
 
 
 def load_facts(facts_dir):

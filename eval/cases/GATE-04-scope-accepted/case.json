@@ -1,0 +1,14 @@
+{
+  "id": "GATE-04-scope-accepted",
+  "desc": "scope 命中真实路径时必须被接受（作用域自 0.3.0 起是一等字段）",
+  "steps": ["check"],
+  "files": {
+    "src/api/keep.txt": ""
+  },
+  "expect": {
+    "exit": 0,
+    "report": {
+      "constraints": { "GATE-04": "warn" }
+    }
+  }
+}

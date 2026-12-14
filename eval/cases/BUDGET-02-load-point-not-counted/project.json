@@ -1,0 +1,26 @@
+{
+  "name": "BUDGET-02",
+  "contract_version": "0.3.0",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": [],
+  "adapters": [],
+  "checks": [],
+  "projection": {
+    "hosts": [
+      {
+        "projector": "single_file",
+        "target": "AGENTS.md",
+        "sources": [ { "dir": "rules", "ext": ".md" } ]
+      }
+    ]
+  },
+  "budget": {
+    "limits": [
+      { "name": "somewhere-else", "paths": ["NOWHERE.md"], "limit_bytes": 100 }
+    ]
+  }
+}

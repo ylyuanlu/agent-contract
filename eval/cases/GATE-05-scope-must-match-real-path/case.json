@@ -1,0 +1,12 @@
+{
+  "id": "GATE-05-scope-must-match-real-path",
+  "desc": "scope 指向不存在的路径必须拒收（写错路径会让规则静默空跑）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["不命中任何真实路径"],
+    "report": {
+      "constraints": { "GATE-05": "fail" }
+    }
+  }
+}

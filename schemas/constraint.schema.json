@@ -39,6 +39,11 @@
       "type": "string",
       "minLength": 1,
       "description": "来源：事故复盘 / 架构决策 / 上游规范。"
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "作用域：这条约束只对匹配的文件生效（glob，相对项目根）。不写＝全项目适用。写了就必须命中真实存在的路径，且同一文件内所有 scope 必须一致——目录型加载点一个文件只能有一个 frontmatter。语义见 DECISIONS.md D10。"
     }
   },
   "required": ["statement", "failure_mode", "retirement_signal"],
@@ -47,6 +52,7 @@
     "statement",
     "failure_mode",
     "retirement_signal",
+    "scope",
     "evidence",
     "enforcer",
     "escalation",

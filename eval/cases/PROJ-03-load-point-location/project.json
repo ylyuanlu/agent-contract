@@ -1,6 +1,6 @@
 {
   "name": "PROJ-03",
-  "contract_version": "0.2.0",
+  "contract_version": "0.3.0",
   "root": "..",
   "facts_dir": "facts",
   "rules_dir": "rules",
@@ -21,8 +21,8 @@
       {
         "projector": "single_file",
         "target": "AGENTS.md",
-        "sources": [ { "dir": "rules", "ext": ".md" } ],
-        "entry_map": { "rules/_entry.md": "rules/00-workspace.md" }
+        "sources": [ { "dir": "rules", "ext": ".md", "include": ["_entry.md"] } ],
+        "order": ["_entry.md"]
       }
     ]
   }

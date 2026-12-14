@@ -7,7 +7,7 @@
   },
   "expect": {
     "exit": 1,
-    "stdout_contains": ["[budget] 加载点体积", "CLAUDE.md"],
+    "stdout_contains": ["[budget] host-files", "CLAUDE.md"],
     "report": {
       "fail": 1
     }

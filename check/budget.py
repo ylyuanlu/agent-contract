@@ -1,92 +1,183 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-体积预算 —— 加载点是否还在 agent 一次能读完的规模内。
+体积预算 —— 每个加载点是否还在自己的上限之内。
 
 超限说明该收敛，而不是继续加规则。上限来自配置，不写死在代码里。
 
-## 口径：算"所有加载点的合计"，不是"框架自己生成的那几个"
+## 为什么是"每个加载点各限各的"
 
-主流 IDE 对规则条数与总体积有硬限制，超了就截断——被截断的部分不是"没生效"，
-是"agent 以为没有这条约束"。所以预算必须按**平台真实的读取口径**算：
+平台的限制不是一把尺子。合并型入口（AGENTS.md 这类单文件）和目录型规则槽
+（`.trae/rules/` 这类可按目录/文件激活的目录）**上限本来就不一样**：前者一次
+全量注入，后者只在相关文件被触碰时才带进来。
 
-    合计 = 平台会读取的所有规则文件的字节数
+一个标量管全部会制造两种错误：小的那个把大的挤死，大的那个放过小的。
+所以配置按加载点分组：
 
-三个来源都要算，一个都不能少：
+    budget.limits = [
+      { name, paths: [...], limit_bytes }
+    ]
 
-    1. 配置里的目录（budget.dirs）——框架生成，加载点目录
-    2. 配置里的单文件（budget.extra_files）——框架生成的合并型加载点
-    3. 平台会读、但框架不生成的文件（budget.host_files）——**用户手工建的**
+`paths` 里是目录就**递归**算（平台读规则目录是递归的），是文件就按文件算。
 
-第 3 项是本模块存在的理由。框架只生成 AGENTS.md，但用户可能手工建了
-CLAUDE.md 或 CLAUDE.local.md——平台同样会读它们，同样占配额。
-它们不在框架的投影清单里，不进 projection 检查，但它们真实消耗着
-agent 能读到的额度。不算进来，预算就会报"还有富余"，然后平台截断。
+## 口径：算"平台会读到的"，不是"框架生成的那几个"
 
-**目录要递归算。** 平台读规则目录是递归的（子目录里的规则照样生效），
-只算第一层会漏掉真实占用。
+超限时平台会截断——被截断的部分不是"没生效"，是"agent 以为没有这条约束"。
+所以计数范围必须按平台真实读取口径：
 
-host_files 是配置项而不是常量：哪个平台读哪些文件是平台的事实，
-写死在代码里就等于让机制层认识具体平台，换平台时改的是机制层——
-这正是 CHARTER §6 禁止的污染。配置由项目层声明。
+    1. 框架生成的加载点（与 projection.target 一致）
+    2. 平台会读、但框架不生成的文件（用户手工建的 CLAUDE.md 之类）
+
+第 2 项是本模块存在的理由之一。它们不在投影清单里，不进 projection 检查，
+但真实消耗额度。不算进来，预算会报"还有富余"，然后平台截断。
+所以 **projection 的目标必须被 budget 覆盖**——这条由下面的覆盖校验强制，
+否则改一个 target 就能让预算静默少算一个文件（假绿）。
+
+## 估算注入量
+
+字节数不等于上下文消耗。每池同时给出一个 token 估算（汉字≈1、其余≈1/3.5），
+**只作观测，不参与判定**：真实上限与分词器口径都还没有可靠证据，
+拿估算当门禁就是给假安全感（见 ROADMAP 欠账 D）。
 """
 
 import os
+import re
 
 from core.context import resolve
 
+CJK_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
 
-def _dir_size(path):
-    """目录内所有文件的字节数（递归）。"""
-    total = 0
-    for dp, _dirs, files in os.walk(path):
-        for fn in files:
-            fp = os.path.join(dp, fn)
-            try:
-                total += os.path.getsize(fp)
-            except OSError:
+# 0.3.0 之前的配置键。出现即拒收，不做兼容层——
+# 静默接受旧形状等于继续用"一个标量管全部"，正是这次要修的东西。
+LEGACY_KEYS = ("limit_bytes", "dirs", "extra_files", "host_files")
+
+
+def _tokens(text):
+    """粗估 token 数。只用于观测，不用于判定。"""
+    cjk = len(CJK_RE.findall(text))
+    return int(cjk + (len(text) - cjk) / 3.5)
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8-sig", errors="ignore") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def _measure(path):
+    """返回 (字节数, 估算 token)。目录递归。不存在返回 (0, 0)。"""
+    if os.path.isdir(path):
+        total = 0
+        chunks = []
+        for dp, _dirs, files in os.walk(path):
+            for fn in files:
+                fp = os.path.join(dp, fn)
+                try:
+                    total += os.path.getsize(fp)
+                except OSError:
+                    continue
+                chunks.append(_read(fp))
+        return total, _tokens("\n".join(chunks))
+    if os.path.isfile(path):
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            return 0, 0
+        return size, _tokens(_read(path))
+    return 0, 0
+
+
+def _covers(target, paths):
+    """加载点是否落在某个声明的路径之内（目录按前缀算）。"""
+    for p in paths:
+        if target == p or target.startswith(p.rstrip(os.sep) + os.sep):
+            return True
+    return False
+
+
+def _coverage(ctx, rep, limits):
+    """projection 产出的每个加载点都必须被某个 limit 覆盖。
+
+    这条防的是假绿：改了 projection.target 却没改 budget，预算就会漏算
+    那个文件、报"还有富余"，然后平台截断。
+    """
+    if not ctx.get("projection"):
+        return
+    from core import project
+    from projectors import registry
+
+    try:
+        hosts = registry.hosts(ctx)
+    except RuntimeError:
+        return  # projection 检查自己会报，这里不重复
+
+    declared = []
+    for ent in limits:
+        declared.extend(resolve(ctx, p) for p in (ent.get("paths") or []))
+
+    for name, opts in hosts:
+        try:
+            proj = registry.load(name)
+        except RuntimeError:
+            continue
+        try:
+            outs = project.collect(proj, ctx, opts)
+        except RuntimeError as e:
+            rep.failed("[budget] %s" % e)
+            return
+        for dst, _content in outs:
+            if _covers(os.path.abspath(dst), declared):
                 continue
-    return total
-
-
-def _collect(ctx, cfg):
-    """返回 [(标签, 字节数)]，覆盖平台会读到的全部规则文件。"""
-    items = []
-
-    for d in cfg.get("dirs", []):
-        p = resolve(ctx, d)
-        if os.path.isdir(p):
-            size = _dir_size(p)
-            if size:
-                items.append((d, size))
-
-    for f in cfg.get("extra_files", []):
-        p = resolve(ctx, f)
-        if os.path.isfile(p):
-            items.append((f, os.path.getsize(p)))
-
-    # 平台会读、但框架不生成的文件（用户手工建的）。
-    # 不存在就不算——没建过的东西不占额度。
-    for f in cfg.get("host_files", []):
-        p = resolve(ctx, f)
-        if os.path.isfile(p):
-            items.append((f, os.path.getsize(p)))
-
-    return items
+            rel = os.path.relpath(dst, ctx["project_root"]).replace(os.sep, "/")
+            rep.failed("[budget] 加载点 %s 未被任何 budget.limits 覆盖 —— "
+                       "改了 projection 却没同步预算，预算会报富余而平台实际截断" % rel)
 
 
 def run(ctx, rep):
     cfg = ctx.get("budget")
     if not cfg:
+        if ctx.get("projection"):
+            rep.skipped("[budget] 未配置预算，加载点体积未受约束")
         return
-    limit = cfg.get("limit_bytes", 32768)
 
-    items = _collect(ctx, cfg)
-    total = sum(size for _label, size in items)
+    limits = cfg.get("limits")
+    if not limits:
+        stale = [k for k in LEGACY_KEYS if k in cfg]
+        if stale:
+            rep.failed("[budget] 配置形状已过期：budget.%s 自 0.3.0 起不再支持，"
+                       "改用 budget.limits[]（按加载点分限）—— 见 CHANGELOG 0.3.0"
+                       % stale[0])
+        else:
+            rep.skipped("[budget] budget.limits 为空，跳过体积检查")
+        return
 
-    if total > limit:
-        detail = "，".join("%s %d B" % (label, size) for label, size in items)
-        rep.failed("[budget] 加载点体积 %d B 超过上限 %d B（%s）"
-                   % (total, limit, detail))
-    else:
-        rep.passed("[budget] 加载点体积 %d B / %d B" % (total, limit))
+    for ent in limits:
+        paths = ent.get("paths") or []
+        name = ent.get("name") or "、".join(paths) or "(未命名)"
+        limit = ent.get("limit_bytes")
+        if not paths or limit is None:
+            rep.failed("[budget] %s：缺少 paths 或 limit_bytes" % name)
+            continue
+
+        total = tokens = 0
+        detail = []
+        for rel in paths:
+            size, tok = _measure(resolve(ctx, rel))
+            if not size:
+                continue
+            total += size
+            tokens += tok
+            detail.append("%s %d B" % (rel, size))
+
+        if not total:
+            continue  # 路径还不存在（如尚未投影）：没东西就不占额度
+        if total > limit:
+            rep.failed("[budget] %s：%d B 超过上限 %d B（%s）"
+                       % (name, total, limit, "，".join(detail)))
+        else:
+            rep.passed("[budget] %s：%d B / %d B（估算注入 ≈ %d tok）"
+                       % (name, total, limit, tokens))
+
+    _coverage(ctx, rep, limits)

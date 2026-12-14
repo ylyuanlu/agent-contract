@@ -686,7 +686,7 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 
 | 平台 | 读哪些入口文件 | 备注 |
 |---|---|---|
-| Trae | `.trae/rules/`（递归，至多 3 层）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 根目录三个文件需在「规则与记忆 > 导入设置」里打开开关；**所有规则合计不超过 32 KB**。原生规则支持 frontmatter：`alwaysApply` / `description` / `globs` / `scene` |
+| Trae | `.trae/rules/`（递归，至多 3 层）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 根目录三个文件需在「规则与记忆 > 导入设置」里打开开关。原生规则支持四种生效方式（frontmatter）：`alwaysApply` 每轮都进 / `globs` 只在匹配文件被触碰时进 / `description` 由模型判断 / `scene` 平台专有场景。体积上限官方文档写"所有规则合计不超过 32K 字节"，但客户端实现是 1.5 MB 的规则池且**超限静默丢弃**——两处冲突，32K 疑为旧版单文件模式的遗留口径 |
 | Claude Code | `CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/rules/*.md` | **没有 `CLAUDE.md` 时才回退去读 `AGENTS.md`** |
 | Cursor | `.cursor/rules/*.mdc`、`.cursor/rules/*.md`、`.cursorrules` | 同时读根目录 `AGENTS.md` 与 `CLAUDE.md` |
 | GitHub Copilot | `.github/copilot-instructions.md` **或** `AGENTS.md` | 二选一 |
@@ -707,38 +707,44 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 平台有专属格式（`.mdc` 带 frontmatter）不等于要单独投——
 先确认它读不到通用入口。
 
-**内容没有作用域维度时，不投平台原生规则槽。**
+**有作用域维度时，可以投平台原生规则槽。**
 平台原生槽（`.trae/rules/`）的价值在于表达作用域与激活条件
-（`globs` / `alwaysApply` / `scene`）。而框架的约束 schema 里没有作用域字段，
-所有约束都是全项目适用——投过去只是把同一份内容换个目录再放一遍：
-多一份会漂移的副本，还双倍消耗平台的规则体积上限。
-**顺序是先有内容，再有通道。**
+（`globs` / `alwaysApply` / `scene`）。0.3.0 起约束自带 `scope` 字段，
+所以"只在改某块代码时才相关"的约束可以走原生槽，不必挤进每次都全量注入的合并型入口。
+**顺序仍是先有内容再有通道**——先开通道再补字段，投出去的规则会全部退化成
+"全项目适用"，等于白投一遍还多一份会漂移的副本。
 
-这条判据已经定过，见 [DECISIONS.md D10](DECISIONS.md)；
-什么情况下该重新考虑，见 [ROADMAP.md 欠账 C](ROADMAP.md)。
+判据见 [DECISIONS.md D10 / D11](DECISIONS.md)，落地记录见 [ROADMAP.md 欠账 C](ROADMAP.md)。
 
 ### 体积预算
 
-平台对规则有总量硬限制（Trae 是 32 KB），超了**截断**——被截断的部分不是"没生效"，
-是"agent 以为没有这条约束"。所以预算按**平台会读到的全部文件**算：
+平台对规则有总量限制，超了**截断**——被截断的部分不是"没生效"，
+是"agent 以为没有这条约束"。所以预算按**平台会读到的全部文件**算，
+并且**按加载点分池**：合并型入口一次全量注入，目录型规则槽只在相关文件被触碰时
+才带进来，两者额度本来就不同；一个标量管全部会让小的那个挤死、大的放过小的。
 
 ```json
 "budget": {
-  "dirs": [],
-  "extra_files": ["AGENTS.md"],
-  "host_files": ["CLAUDE.md", "CLAUDE.local.md", ".github/copilot-instructions.md"],
-  "limit_bytes": 32768
+  "limits": [
+    { "name": "agents-md",  "paths": ["AGENTS.md"],  "limit_bytes": 32768 },
+    { "name": "trae-rules", "paths": [".trae/rules"], "limit_bytes": 1572864 },
+    { "name": "host-files", "paths": ["CLAUDE.md", "CLAUDE.local.md"], "limit_bytes": 32768 }
+  ]
 }
 ```
 
 | 计入 | 不计入 |
 |---|---|
-| `dirs`（**递归**）——平台读规则目录是递归的 | `ledger/`——台账不是规则 |
-| `extra_files`——框架生成的合并型加载点 | `facts/`——事实按需查，不全量加载 |
-| `host_files`——**平台会读、但框架不生成**（手工建的） | |
+| `paths` 里的目录（**递归**）——平台读规则目录是递归的 | `ledger/`——台账不是规则 |
+| `paths` 里的合并型加载点 | `facts/`——事实按需查，不全量加载 |
+| `paths` 里**平台会读、但框架不生成**的文件（手工建的） | `knowledge/`——按 `trigger` 按需查 |
 
-`host_files` 是最容易漏的一项：框架只生成 `AGENTS.md`，但你手工建的 `CLAUDE.md`
-平台同样读、同样占配额。不算进来，预算会报"还有富余"，然后平台静默截断。
+`host-files` 这类条目是最容易漏的：框架只生成 `AGENTS.md`，但你手工建的 `CLAUDE.md`
+平台同样读、同样占配额。**不投 ≠ 不计。** 不算进来，预算会报"还有富余"，
+然后平台静默截断。
+
+**每个投影目标都必须被某个 `limits` 条目覆盖**，否则 `check` 阻断。
+这条防的是假绿：改了 `projection.target` 却没同步预算，预算就会漏算那个文件。
 
 ### 加一个新平台
 

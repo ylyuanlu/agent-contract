@@ -1,0 +1,14 @@
+{
+  "id": "BUDGET-03-per-target-limit",
+  "desc": "分池后只报超限的那一池，不因为别的池有富余而放过",
+  "steps": ["check"],
+  "files": {
+    "CLAUDE.md": "# Claude 规则\n\n手工创建的文件，框架不生成它，但平台同样会读、同样占额度。\n"
+  },
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["host-files", "超过上限"],
+    "stdout_not_contains": ["agents-md：1"],
+    "report": { "fail": 1 }
+  }
+}

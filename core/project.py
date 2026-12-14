@@ -24,12 +24,17 @@
 本文件属于契约层机制，**不得出现任何项目名或技术栈标识**。
 """
 
+import fnmatch
 import hashlib
 import json
 import os
 import shutil
 
+from core.context import FIELD_RE, is_skipped, parse_frontmatter
+
 MANIFEST = "projection-manifest.json"
+SCHEMAS_DIR = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "schemas")
 
 
 def sha256_bytes(data):
@@ -64,6 +69,103 @@ def collect(projector, ctx, opts):
     outs = projector.outputs(ctx, opts) or []
     return [(os.path.abspath(d), c if isinstance(c, bytes) else c.encode("utf-8"))
             for d, c in outs]
+
+
+def match_any(name, patterns):
+    """文件名是否命中任一模式（fnmatch 语法）。"""
+    return any(fnmatch.fnmatchcase(name, p) for p in (patterns or ()))
+
+
+def select_files(directory, ext=".md", only=None, include=None, exclude=None,
+                 order=None, skip=None, rule_skip=None):
+    """列出目录里该投影的文件名，已按加载优先级排好。
+
+    三个选材键各司其职，语义不能混：
+
+        only     白名单：在给定集合内选，绕开"下划线开头即跳过"的默认规则
+        include  强制加入：在默认集合之上再补几个（典型用途：入口文件）
+        exclude  排除：在最终结果里去掉
+
+    默认集合 = 后缀匹配、去掉 host 级 `skip`、去掉项目级 `rule_files_skip`、
+    去掉下划线开头的示例/模板文件。
+
+    `order` 是**优先级声明**：真源的顺序就是加载顺序，agent 读到的优先级由此确定。
+    只靠文件名排序等于把语义藏进文件名，改个名就悄悄改了优先级。
+    """
+    if not os.path.isdir(directory):
+        return []
+    only = list(only or ())
+    include = list(include or ())
+    exclude = list(exclude or ())
+    order = list(order or ())
+    skip = set(skip or ())
+
+    present = [fn for fn in os.listdir(directory) if fn.endswith(ext)]
+
+    if only:
+        names = [fn for fn in present if match_any(fn, only)]
+    else:
+        names = [fn for fn in present if not is_skipped(fn, rule_skip)]
+
+    names = [fn for fn in names if fn not in skip and not match_any(fn, exclude)]
+    for fn in present:
+        if fn in names or fn in skip or match_any(fn, exclude):
+            continue
+        if match_any(fn, include):
+            names.append(fn)
+
+    def rank(fn):
+        for i, pat in enumerate(order):
+            if fnmatch.fnmatchcase(fn, pat):
+                return (i, fn)
+        return (len(order), fn)
+
+    return sorted(names, key=rank)
+
+
+def constraint_field_names():
+    """约束 schema 声明的字段名。
+
+    渲染裁剪靠它区分"字段行"与"正文"：只有 schema 认得的键才会被裁掉，
+    正文里恰好写成 `note: xxx` 的行不会被误删。
+    **裁剪的边界由 schema 定义，不靠猜**。
+    """
+    from core.schema import load_schema
+    schema = load_schema(SCHEMAS_DIR, "constraint") or {}
+    return set((schema.get("properties") or {}).keys())
+
+
+def render_blocks(text, keep=None, known=None):
+    """按字段白名单裁剪约束字段行；标题、正文、frontmatter 一律不动。
+
+    `keep` 为 None 表示不裁剪（整份下发）。
+    `known` 缺省取约束 schema 的字段名。
+
+    被裁掉的字段（如 failure_mode 之外的 evidence / retirement_signal）是
+    给门禁与删除测试看的维护元数据，agent 运行时用不上——它们留在真源里
+    照常校验，只是不进加载点。**真源是权威，加载点是投影**。
+    """
+    if keep is None:
+        return text
+    known = constraint_field_names() if known is None else set(known)
+    keep = set(keep)
+    out = []
+    for line in text.splitlines():
+        m = FIELD_RE.match(line)
+        if m and m.group(1) in known and m.group(1) not in keep:
+            continue
+        out.append(line)
+    return "\n".join(out).rstrip() + "\n"
+
+
+def strip_frontmatter(text):
+    """去掉文件头 frontmatter，返回正文。
+
+    合并型加载点里不能夹 frontmatter：它只在文件最开头有意义，
+    夹在合并结果中间不但无效，还会被 agent 当成正文读进去。
+    """
+    _fields, body, _bad = parse_frontmatter(text)
+    return body
 
 
 def collisions(outputs):

@@ -33,7 +33,11 @@ def run(ctx, rep):
         except RuntimeError as e:
             rep.failed("[projection] %s" % e)
             return
-        outs = project.collect(proj, ctx, opts)
+        try:
+            outs = project.collect(proj, ctx, opts)
+        except RuntimeError as e:
+            rep.failed("[projection] %s" % e)
+            continue
 
         for dst, srcs in project.collisions(outs):
             rep.failed("[projection] %s：多份真源抢同一个加载点 %s"

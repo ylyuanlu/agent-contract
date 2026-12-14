@@ -1,6 +1,6 @@
 {
   "name": "budget-case",
-  "contract_version": "0.2.0",
+  "contract_version": "0.3.0",
   "root": "..",
   "facts_dir": "facts",
   "rules_dir": "rules",
@@ -10,9 +10,9 @@
   "adapters": [],
   "checks": [],
   "budget": {
-    "dirs": [".trae/rules"],
-    "extra_files": ["AGENTS.md"],
-    "host_files": ["CLAUDE.md", "CLAUDE.local.md"],
-    "limit_bytes": 100
+    "limits": [
+      { "name": "agents-md", "paths": ["AGENTS.md"], "limit_bytes": 100 },
+      { "name": "host-files", "paths": ["CLAUDE.md", "CLAUDE.local.md"], "limit_bytes": 100 }
+    ]
   }
 }

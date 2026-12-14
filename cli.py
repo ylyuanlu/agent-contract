@@ -143,7 +143,11 @@ def cmd_project(args):
         except RuntimeError as e:
             print("ERROR: %s" % e)
             return 1
-        outs = project.collect(proj, ctx, opts)
+        try:
+            outs = project.collect(proj, ctx, opts)
+        except RuntimeError as e:
+            print("ERROR: %s" % e)
+            return 1
         written, cleaned, total = project.apply(ctx, outs, host=name)
         total_written += written
         total_cleaned += cleaned

@@ -1,0 +1,13 @@
+{
+  "id": "GATE-06-scope-consistent-per-file",
+  "desc": "同一文件内出现两个不同 scope 必须拒收（目录型加载点一个文件只有一个 frontmatter）",
+  "steps": ["check"],
+  "files": {
+    "a/keep.txt": "",
+    "b/keep.txt": ""
+  },
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["只能有一个 frontmatter"]
+  }
+}
