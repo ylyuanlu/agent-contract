@@ -115,8 +115,22 @@
 - 新增 `BUDGET-02`（加载点未被预算覆盖必须阻断）、`BUDGET-03`（分池后只报超限的那一池）。
 - 新增 `PROJ-04`（`single_file` 收到 `entry_map` 必须拒绝）、`PROJ-05`（`order` 压过文件名排序）、
   `PROJ-06`（维护字段不进加载点，门禁仍按真源校验）。
+- 新增 `PROJ-07`（目录型加载点的 frontmatter 格式）、`PROJ-08`（约束未被任何 host 选中必须阻断）。
 - 评估器新增 `files_not_contain` 与 `files_in_order` 两种断言：
   顺序即优先级，用普通包含断言测不出来。
+
+### 核实平台行为后的修正（2026-12-14）
+
+- **目录型加载点的 frontmatter 必须空格分隔，且冒号后不能有空格。**
+  按平台的解析实现实测：`alwaysApply: false\nglobs: x`（换行）只切出一个键值对，
+  模式退化成 `Manual`——规则永远不自动激活；`globs: x`（冒号后有空格）会切成
+  `"globs:"` 与 `"x"` 两段，globs 取到空数组——同样永不激活，且不报错。
+  正确形态是 `alwaysApply:false globs:x`。源码里的 frontmatter 解析器两种写法都认。
+- **投影新增覆盖校验**：参与门禁的约束若没被任何 host 选中，必须阻断。
+  多 host 分域之后这是最危险的一类静默失效——约束不在任何加载点里，
+  agent 看不到，而门禁与投影比对都不会报错。
+- **Trae 导入 AGENTS.md 的开关当前默认已开**（`AI.rules.importAgentsMd`，默认值 `true`），
+  旧版本默认关闭。`init` 的提示与文档相应更正。
 
 ## 0.2.0 - 2026-12-13
 

@@ -1,0 +1,18 @@
+{
+  "id": "PROJ-07-frontmatter-format",
+  "desc": "目录型加载点的 frontmatter 必须用空格分隔且冒号后无空格（平台按空格切分键值对，否则规则永不激活）",
+  "steps": ["project", "check"],
+  "files": {
+    "src/keep.txt": ""
+  },
+  "expect": {
+    "exit": 0,
+    "report": { "fail": 0 },
+    "files_contain": {
+      ".trae/rules/backend.md": "alwaysApply:false globs:src/**"
+    },
+    "files_not_contain": {
+      ".trae/rules/backend.md": "alwaysApply: false"
+    }
+  }
+}

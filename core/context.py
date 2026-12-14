@@ -111,12 +111,48 @@ def load_json(path):
 
 FRONTMATTER_RE = re.compile(r"\A\ufeff?---[ \t]*\r?\n(.*?)\r?\n---[ \t]*\r?\n", re.S)
 FRONTMATTER_LINE_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_-]*)\s*[:：]\s*(.*?)\s*$")
+# 一行里出现多个 key:value 的形态——某些平台的解析器按空格切分键值对，
+# 源码若沿用那种写法，逐行按「key: value」解析会把后一个键吞进前一个键的值里。
+FRONTMATTER_MULTI_RE = re.compile(
+    r"^\s*([A-Za-z_][A-Za-z0-9_-]*):[^\s]*\s+[A-Za-z_][A-Za-z0-9_-]*:")
+
+
+def _parse_multi_tokens(line):
+    """解析空格分隔的多个键值对。返回 (字段, 无法解析的 token)。
+
+    裸词（不含冒号）视为上一个键值的续行——这样
+    `description: 一些说明文字` 在空格分隔形态下不会被切碎。
+    """
+    fields = {}
+    bad = []
+    last = None
+    for tok in line.split():
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):(.*)$", tok)
+        if m:
+            key, val = m.group(1), m.group(2)
+            fields[key] = val
+            last = key
+        elif last is not None:
+            fields[last] = (fields[last] + " " + tok).strip()
+        else:
+            bad.append(tok)
+    return fields, bad
 
 
 def parse_frontmatter(text):
     """解析文件头 frontmatter，返回 (字段, 去掉 frontmatter 的正文, 无法解析的行)。
 
-    写法只支持 `key: value` 与 `key: a, b`——本框架不引入 YAML 依赖，
+    写法两种都认：
+
+        ---                  ---                  alwaysApply: false
+        scope: a/**    或    alwaysApply: false  globs: a/**
+        ---                  ---                  ---
+
+    左侧是逐行写法（值里可以有空格）；右侧是空格分隔写法——
+    **某些平台按空格切分键值对**（见 projectors/trae.py 的说明），
+    源码若沿用那种写法，逐行解析会把后一个键吞进前一个键的值里，静默丢掉一条声明。
+
+    只支持 `key: value` 与 `key: a, b`——本框架不引入 YAML 依赖，
     嵌套结构一律不支持。无法解析的行原样返回，由调用方决定拒收还是忽略：
     **静默丢掉一行 frontmatter 等于静默丢掉一条作用域声明**，比报错严重。
 
@@ -131,11 +167,17 @@ def parse_frontmatter(text):
     for line in m.group(1).splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
+        if FRONTMATTER_MULTI_RE.match(line):
+            f, b = _parse_multi_tokens(line)
+            for k, v in f.items():
+                fields.setdefault(k, v.strip())
+            bad.extend(b)
+            continue
         lm = FRONTMATTER_LINE_RE.match(line)
         if not lm:
             bad.append(line)
             continue
-        fields[lm.group(1)] = lm.group(2).strip()
+        fields.setdefault(lm.group(1), lm.group(2).strip())
     return fields, text[m.end():], bad
 
 

@@ -34,7 +34,7 @@
 import os
 
 from core.context import FIELD_RE, read_text, resolve
-from core.project import render_blocks, select_files, parse_frontmatter
+from core.project import render_blocks, selected_sources, parse_frontmatter
 
 NAME = "trae"
 
@@ -58,20 +58,42 @@ def _scope_of(fm, body):
 
 
 def _frontmatter(fm, scope):
-    """生成加载点的 frontmatter 块。"""
-    lines = []
+    """生成加载点的 frontmatter 块。
+
+    ## 键值必须用空格分隔，且冒号后不能有空格
+
+    平台的 frontmatter 解析器按**空格**切分键值对，不是按行：
+
+        n.split(" ")   →  ["alwaysApply:", "false", "globs:", "xxx"]
+
+    由此得出两条硬要求（都是按实现实测出来的，不是从文档读来的）：
+
+    1. **键值对之间用空格分隔，不能用换行。** 换行分隔时整段只切出一个
+       键值对，后面的键全部丢失，模式退化成 Manual——规则永远不自动激活。
+    2. **冒号后不能有空格。** `globs: xxx` 会被切成 `"globs:"` 与 `"xxx"`
+       两段，前者取不到值，globs 变成空数组——规则同样永不激活，而且不报错。
+
+    所以生成的形态是 `alwaysApply:false globs:<pattern>`。
+    这与平台自己写文件的形态一致（它的序列化器用空格 join）。
+    """
+    parts = []
     if scope:
-        lines.append("alwaysApply: false")
-        lines.append("globs: %s" % scope)
+        parts.append("alwaysApply:false")
+        parts.append("globs:%s" % scope)
     else:
         always = str(fm.get("alwaysApply", "true")).strip().lower()
-        lines.append("alwaysApply: %s" % ("false" if always == "false" else "true"))
+        parts.append("alwaysApply:%s" % ("false" if always == "false" else "true"))
     for key in ("description", "scene"):
         if fm.get(key):
-            lines.append("%s: %s" % (key, fm[key]))
-    if not lines:
+            parts.append("%s:%s" % (key, fm[key]))
+    if not parts:
         return ""
-    return "---\n" + "\n".join(lines) + "\n---\n\n"
+    return "---\n" + " ".join(parts) + "\n---\n\n"
+
+
+def selected(ctx, opts):
+    """本 host 选中哪些真源文件（相对项目层目录）。"""
+    return [rel for rel, _src in selected_sources(ctx, opts)]
 
 
 def outputs(ctx, opts):
@@ -83,28 +105,15 @@ def outputs(ctx, opts):
     例外：include 显式点名的文件、entry_map 显式指定的文件一律投影。
     """
     cfg_dir = ctx["config_dir"]
-    skip = opts.get("skip", [])
-    rule_skip = ctx.get("rule_files_skip")
     entry_map = opts.get("entry_map") or {}
     keep = opts.get("fields")
     pairs = []
 
-    for src in opts.get("sources", []):
-        d = os.path.join(cfg_dir, src["dir"])
-        names = select_files(
-            d,
-            ext=src.get("ext", ".md"),
-            only=src.get("only"),
-            include=src.get("include"),
-            exclude=src.get("exclude"),
-            order=opts.get("order", []),
-            skip=skip,
-            rule_skip=rule_skip,
-        )
+    for rel, src in selected_sources(ctx, opts):
+        src_abs = os.path.join(cfg_dir, rel)
+        fn = os.path.basename(rel)
         target = resolve(ctx, src["target"])
-        for fn in names:
-            src_abs = os.path.join(d, fn)
-            pairs.append((src_abs, fn, os.path.join(target, fn)))
+        pairs.append((src_abs, fn, os.path.join(target, fn)))
 
     # 入口文件常需要改名（如 _entry.md → 00-workspace.md）
     for src_rel, dst_rel in entry_map.items():

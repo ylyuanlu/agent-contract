@@ -90,7 +90,7 @@ agent 就永远无法自己沉淀约束，框架退化成"人写、agent 读"的
 
 | 平台 | 读哪些入口文件 | 备注 |
 |---|---|---|
-| Trae | `.trae/rules/`（递归，**至多 3 层**）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 三个根目录文件需在「设置 > 规则与记忆 > 导入设置」里手动打开开关。原生规则支持四种生效方式，由 frontmatter 决定：`alwaysApply`（每轮都进）/ `globs`（只在匹配文件被触碰时进）/ `description`（由模型判断相关性）/ `scene`（平台专有场景）。**体积上限**：官方文档写"所有规则合计不超过 32K 字节"；但 2026-12 反编译客户端未找到该常量，实际实现是 `MultiRuleService.getRulesDetails` 里 **1.5 MB** 的累加池，超限置 `isComplete=false` 后**静默丢弃后续规则**。两处说法冲突，**32K 疑为旧版"合并成单个 project_rules.md"时的口径**——未核实，不要当作只约束 `AGENTS.md` 的依据 |
+| Trae | `.trae/rules/`（递归，**至多 3 层**）、`AGENTS.md`、`CLAUDE.md`、`CLAUDE.local.md` | 「导入 AGENTS.md」开关（`AI.rules.importAgentsMd`）**当前版本默认已开**，旧版默认关；关掉不报错，只是约束静默失效。原生规则支持四种生效方式，由 frontmatter 决定：`alwaysApply`（每轮都进）/ `globs`（只在匹配文件被触碰时进）/ `description`（由模型判断相关性）/ `scene`（平台专有场景）。**frontmatter 必须空格分隔**——平台的解析器按空格切分键值对，换行分隔会被读成只剩第一个键（`alwaysApply:false\nglobs:x` → 模式退化成 Manual，规则永不激活）。**体积上限**：官方文档写"所有规则合计不超过 32K 字节"；但 2026-12 反编译客户端未找到该常量，实际实现是 `MultiRuleService.getRulesDetails` 里 **1.5 MB** 的累加池，超限置 `isComplete=false` 后**静默丢弃后续规则**。两处说法冲突，**32K 疑为旧版"合并成单个 project_rules.md"时的口径**——未核实，不要当作只约束 `AGENTS.md` 的依据 |
 | Claude Code | `CLAUDE.md`、`.claude/CLAUDE.md`、`.claude/rules/*.md` | **只有当工作目录及其所有上级目录都没有 `CLAUDE.md` 时，才回退去读 `AGENTS.md`**（v2.1.277+） |
 | Cursor | `.cursor/rules/*.mdc`、`.cursor/rules/*.md`、`.cursorrules` | 同时读根目录 `AGENTS.md` 与 `CLAUDE.md`；规则分 Team / Project / User 三级 |
 | GitHub Copilot | `.github/copilot-instructions.md` **或** `AGENTS.md` | 二选一；路径级规则用 `.github/instructions/**/*.instructions.md` |
@@ -113,7 +113,7 @@ goose、opencode、Warp、Devin、Factory 等）。
 才为它单独投影。平台有专属格式（`.mdc` 带 frontmatter）不等于要单独投——
 先确认它读不到通用入口。
 
-**三、内容没有作用域维度时，不投平台原生规则槽。**
+**三、内容没有作用域维度时，不投平台原生规则槽；有了才投。**
 平台原生槽（`.trae/rules/` 之类）的价值在于表达作用域与激活条件
 （`globs` / `alwaysApply` / `scene`）。**0.3.0 起约束自带 `scope` 字段**，
 所以这条判据的前提已经具备：可以按域投平台原生槽，让"只在改某块代码时才相关"
@@ -142,6 +142,10 @@ goose、opencode、Warp、Devin、Factory 等）。
 **每个投影目标都必须被某个 `limits` 条目覆盖**，否则 `check` 阻断。
 这条防的是假绿：改了 `projection.target` 却没同步预算，预算就会漏算那个文件、
 报"还有富余"，然后平台截断。
+
+**每条参与门禁的约束都必须被至少一个 host 选中**，否则 `check` 阻断。
+多 host 分域之后这是最危险的一类静默失效：约束不在任何加载点里，agent 看不到，
+而门禁（只管约束本身合不合规）与投影比对（只管投出去的和真源一不一致）都不会报错。
 
 `host-files` 那一类"平台会读、但框架不生成"的文件同样占额度：框架只生成
 `AGENTS.md`，但用户可能手工建了 `CLAUDE.md`。它不在投影清单里、不进投影比对，

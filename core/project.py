@@ -135,6 +135,34 @@ def constraint_field_names():
     return set((schema.get("properties") or {}).keys())
 
 
+def selected_sources(ctx, opts):
+    """按 sources 声明算出选中哪些真源文件。
+
+    返回 [(相对项目层目录的路径, 该 source 的配置), ...]。
+    带上 source 配置是因为投影目标可能逐 source 不同（目录型投影器就是如此），
+    丢掉它就没法决定每个文件投到哪儿。
+
+    投影器用它回答"我投了哪些真源"，投影校验拿它核对
+    "每条参与门禁的约束都真的投出去了"。
+    """
+    cfg_dir = ctx["config_dir"]
+    out = []
+    for src in opts.get("sources", []):
+        d = os.path.join(cfg_dir, src["dir"])
+        for fn in select_files(
+            d,
+            ext=src.get("ext", ".md"),
+            only=src.get("only"),
+            include=src.get("include"),
+            exclude=src.get("exclude"),
+            order=opts.get("order", []),
+            skip=opts.get("skip", []),
+            rule_skip=ctx.get("rule_files_skip"),
+        ):
+            out.append(("%s/%s" % (src["dir"], fn), src))
+    return out
+
+
 def render_blocks(text, keep=None, known=None):
     """按字段白名单裁剪约束字段行；标题、正文、frontmatter 一律不动。
 

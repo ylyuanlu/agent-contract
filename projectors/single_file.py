@@ -35,7 +35,7 @@
 import os
 
 from core.context import read_text, resolve
-from core.project import (render_blocks, select_files, strip_frontmatter)
+from core.project import (render_blocks, selected_sources, strip_frontmatter)
 
 NAME = "single_file"
 
@@ -44,15 +44,17 @@ NAME = "single_file"
 FRONTMATTER = ("scope",)
 
 
+def selected(ctx, opts):
+    """本 host 选中哪些真源文件（相对项目层目录）。"""
+    return [rel for rel, _src in selected_sources(ctx, opts)]
+
+
 def outputs(ctx, opts):
     if opts.get("entry_map"):
         raise RuntimeError(
             "single_file 不支持 entry_map（合并成一个文件时改名没有意义）"
             "——控制顺序用 order，控制选材用 sources[].include/exclude")
     cfg_dir = ctx["config_dir"]
-    skip = opts.get("skip", [])
-    rule_skip = ctx.get("rule_files_skip")
-    order = opts.get("order", [])
     keep = opts.get("fields")
     dst = resolve(ctx, opts.get("target", "AGENTS.md"))
 
@@ -61,22 +63,11 @@ def outputs(ctx, opts):
     if header:
         chunks.append(header.rstrip() + "\n")
 
-    for src in opts.get("sources", []):
-        d = os.path.join(cfg_dir, src["dir"])
-        names = select_files(
-            d,
-            ext=src.get("ext", ".md"),
-            only=src.get("only"),
-            include=src.get("include"),
-            exclude=src.get("exclude"),
-            order=order,
-            skip=skip,
-            rule_skip=rule_skip,
-        )
-        for fn in names:
-            text = strip_frontmatter(read_text(os.path.join(d, fn)))
-            text = render_blocks(text, keep)
-            if text.strip():
-                chunks.append(text.rstrip() + "\n")
+    for rel, _src in selected_sources(ctx, opts):
+        src_abs = os.path.join(cfg_dir, rel)
+        text = strip_frontmatter(read_text(src_abs))
+        text = render_blocks(text, keep)
+        if text.strip():
+            chunks.append(text.rstrip() + "\n")
 
     return [(dst, "\n".join(chunks))]

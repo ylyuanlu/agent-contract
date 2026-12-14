@@ -1,0 +1,23 @@
+{
+  "name": "PROJ-08",
+  "contract_version": "0.3.0",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": [],
+  "adapters": [],
+  "checks": [],
+  "projection": {
+    "hosts": [
+      {
+        "projector": "single_file",
+        "target": "AGENTS.md",
+        "sources": [
+          { "dir": "rules", "ext": ".md", "only": ["a.md"] }
+        ]
+      }
+    ]
+  }
+}

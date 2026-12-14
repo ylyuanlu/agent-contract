@@ -1,0 +1,10 @@
+{
+  "id": "PROJ-08-constraint-not-selected",
+  "desc": "参与门禁的约束若没被任何 host 选中，必须阻断（否则它永远到不了 agent 面前，且门禁与投影比对都不报错）",
+  "steps": ["project", "check"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["没被任何 host 选中"],
+    "report": { "fail": 1 }
+  }
+}
