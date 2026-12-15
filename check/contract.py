@@ -195,7 +195,8 @@ def run(ctx, rep):
     os.makedirs(ctx["ledger_dir"], exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump({
-            "note": "事实比对结果。既有不一致，非本次引入。",
+            "note": "事实比对结果。每条是左侧引用在右侧找不到对应实现的记录，"
+                    "性质需由人判断——可能是真实缺口，也可能是引用侧已废弃。",
             "comparisons": results,
         }, f, ensure_ascii=False, indent=2, sort_keys=True)
         f.write("\n")
