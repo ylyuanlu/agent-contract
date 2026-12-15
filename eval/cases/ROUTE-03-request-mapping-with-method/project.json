@@ -1,0 +1,29 @@
+{
+  "name": "ROUTE-03",
+  "contract_version": "0.3.1",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "rule_files_skip": [],
+  "adapters": [
+    {
+      "name": "java_spring",
+      "scope": "demo",
+      "root": ".",
+      "options": {
+        "scope_label": "demo",
+        "controller_suffix": "Controller.java",
+        "module_roots": [
+          {
+            "dir": "src",
+            "include_prefix": "",
+            "strip_prefixes": []
+          }
+        ]
+      }
+    }
+  ],
+  "extractors": [],
+  "checks": []
+}

@@ -45,7 +45,7 @@ import unicodedata
 #
 # 这个常量让"入口是哪一版的"可以被查出来：agentc doctor 报它，
 # 评估用例也靠它断言入口没被降级。
-ENTRY_VERSION_MARKER = "0.3.0"
+ENTRY_VERSION_MARKER = "0.3.1"
 
 # 装到 <安装根>/bin/ 后，kit.py 与 console.py 就在同目录。
 # 在仓里跑时它们分别在 shell/ 与仓根——kit.py 会把两处都放进 sys.path。

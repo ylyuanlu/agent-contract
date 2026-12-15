@@ -58,6 +58,36 @@ def norm_path(p):
     return re.sub(r"/+", "/", p).rstrip("/")
 
 
+def _segments(p):
+    """把归一化后的路径拆成段。
+
+    段里的 "{}" 表示该位置是路径变量。
+    """
+    return [s for s in p.split("/") if s]
+
+
+def _path_matches(front, back):
+    """前端请求路径能否命中后端路由。
+
+    后端的一段是路径变量（{}）时，匹配前端任意一段——路径变量按定义
+    接受任何值。前端的一段是变量时，只能命中后端的变量段：前端在运行期
+    才决定传什么，若后端写死了字面量，那就是两回事，不能算命中。
+
+    段数必须相等：少一段多一段都不是同一个接口。
+    """
+    fs, bs = _segments(front), _segments(back)
+    if len(fs) != len(bs):
+        return False
+    for f, b in zip(fs, bs):
+        if b == "{}":
+            continue
+        if f == "{}":
+            return False
+        if f != b:
+            return False
+    return True
+
+
 def _items(facts, spec):
     """取某一组事实的条目。"""
     out = []
@@ -118,9 +148,10 @@ def _compare(ctx, rep, cfg):
             skipped_unknown += 1
             continue
         cand = right[group]
-        if tail in cand:
+        if any(_path_matches(tail, p) for p in cand):
             continue
-        if any(p.replace(extra, "", 1) == tail for p in cand for extra in extras):
+        if any(_path_matches(tail, p.replace(extra, "", 1))
+               for p in cand for extra in extras):
             continue
         mismatched.append({
             "path": raw,

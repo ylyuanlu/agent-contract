@@ -21,9 +21,13 @@ NAME = "java_spring"
 
 # ---------------------------------------------------------------- 通用解析
 
-MAPPING_RE = re.compile(r"@(Get|Post|Put|Delete|Patch)Mapping\s*\(")
-CLASS_MAPPING_RE = re.compile(r"@RequestMapping\s*\(")
+MAPPING_ANY_RE = re.compile(r"@(Get|Post|Put|Delete|Patch|Request)Mapping\b")
+CLASS_DECL_RE = re.compile(
+    r"(?m)^[ \t]*(?:(?:public|protected|private|abstract|final|static)[ \t]+)*"
+    r"(?:class|interface|enum)[ \t]+(\w+)")
 STR_RE = re.compile(r"[\"']([^\"']*)[\"']")
+REQ_METHOD_RE = re.compile(r"RequestMethod\.(\w+)")
+NAMED_ARG_RE = re.compile(r"\s*([A-Za-z_]\w*)\s*=\s*(.*)$", re.S)
 
 
 def _balanced(src, start):
@@ -141,6 +145,168 @@ def _discover_modules(ctx):
 
 # ---------------------------------------------------------------- routes
 
+def _split_args(args):
+    """按顶层逗号切分注解实参。
+
+    每段返回 (name, text)：name 为 None 表示位置参数。
+    括号、数组、字符串里的逗号不是分隔符——produces 之类属性值里带逗号很常见。
+    """
+    parts = []
+    depth = 0
+    cur = []
+    i = 0
+    n = len(args)
+    while i < n:
+        c = args[i]
+        if c in "\"'":
+            q = c
+            cur.append(c)
+            i += 1
+            while i < n:
+                cur.append(args[i])
+                if args[i] == "\\" and i + 1 < n:
+                    cur.append(args[i + 1])
+                    i += 2
+                    continue
+                if args[i] == q:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        if c == "," and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+            i += 1
+            continue
+        cur.append(c)
+        i += 1
+    if cur:
+        parts.append("".join(cur))
+    out = []
+    for p in parts:
+        m = NAMED_ARG_RE.match(p)
+        if m:
+            out.append((m.group(1), m.group(2)))
+        else:
+            out.append((None, p.strip()))
+    return out
+
+
+def _parse_mapping(args):
+    """解析映射注解实参。
+
+    返回 (paths, methods, has_path_attr)：
+        paths          路径字面量（数组形式会有多个）
+        methods        HTTP 方法（@RequestMapping 的 method 属性）
+        has_path_attr  是否声明过路径属性（未声明与声明了但不是字面量是两回事）
+    """
+    paths = []
+    methods = []
+    has_path_attr = False
+    positional = []
+    for name, text in _split_args(args):
+        if name is None:
+            positional.append(text)
+        elif name in ("value", "path"):
+            has_path_attr = True
+            paths.extend(STR_RE.findall(text))
+        elif name == "method":
+            methods.extend(REQ_METHOD_RE.findall(text))
+    if not has_path_attr and positional:
+        has_path_attr = True
+        paths.extend(STR_RE.findall(positional[0]))
+    return paths, methods, has_path_attr
+
+
+def _join_path(base, sub):
+    """拼接类级基址与方法级路径。
+
+    Spring 的规则是两者用 / 连接，与前导斜杠无关：
+        ("login", "/user/info") -> "/login/user/info"
+        ("", "/eps")           -> "/eps"
+        ("/base", "eps")       -> "/base/eps"
+    """
+    b = (base or "").strip("/")
+    s = (sub or "").strip("/")
+    if not b:
+        return "/" + s
+    if not s:
+        return "/" + b
+    return "/" + b + "/" + s
+
+
+def _class_decl_pos(src, stem):
+    """类声明的位置（源码偏移）。
+
+    优先取与文件名同名的类型——一个文件里可能有多个类型声明，
+    认错类会把别的类的注解当成本类的类级映射。
+    """
+    first = None
+    for m in CLASS_DECL_RE.finditer(src):
+        if m.group(1) == stem:
+            return m.start()
+        if first is None:
+            first = m.start()
+    return first
+
+
+def _scan_mappings(src):
+    """正向扫描文件里的全部映射注解。
+
+    返回 [(start, end, verb, args)]：
+        start/end  注解在源码中的起止位置
+        verb       Get/Post/Put/Delete/Patch/Request
+        args       括号内的实参串（无括号时为空串）
+    """
+    out = []
+    for m in MAPPING_ANY_RE.finditer(src):
+        i = m.end()
+        while i < len(src) and src[i] in " \t\r\n":
+            i += 1
+        if i < len(src) and src[i] == "(":
+            depth = 0
+            j = i
+            while j < len(src):
+                if src[j] == "(":
+                    depth += 1
+                elif src[j] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            out.append((m.start(), j + 1, m.group(1), src[i + 1:j]))
+            continue
+        out.append((m.start(), m.end(), m.group(1), ""))
+    return out
+
+
+def _class_level_mapping(src, decl, mappings):
+    """定位类级 @RequestMapping。
+
+    类级映射是"类声明之前、且与类声明之间只有注解和修饰符的那个"。
+    判定不能只看位置——同一文件里可能有多个类，前一个类的方法级映射
+    也在本类声明之前。用两者之间是否出现 '{' 或 ';' 来区分：
+    类级映射与本类声明之间只有注解，不会出现这两种字符。
+
+    返回 (起点, 实参串)；找不到返回 (None, "")。
+    """
+    if decl is None:
+        return None, ""
+    best = None
+    for start, end, verb, args in mappings:
+        if verb != "Request" or start >= decl:
+            continue
+        between = src[end:decl]
+        if "{" in between or ";" in between:
+            continue          # 属于前一个类的方法，不是本类的类级映射
+        best = (start, args)
+    return best if best else (None, "")
+
+
 def _extract_routes(ctx, modules):
     """抽取 HTTP 路由。
 
@@ -157,33 +323,35 @@ def _extract_routes(ctx, modules):
             src = _strip_comments(ctx.read(path))
             if not src:
                 continue
+            stem = os.path.basename(path)[:-len(".java")]
 
-            # 类级 @RequestMapping（可能声明多个值）
-            bases = []
-            cm = CLASS_MAPPING_RE.search(src)
-            if cm:
-                bases = STR_RE.findall(_balanced(src, cm.end() - 1))
-            if not bases:
-                bases = [""]
+            decl = _class_decl_pos(src, stem)
+            mappings = _scan_mappings(src)
+            class_start, class_args = _class_level_mapping(src, decl, mappings)
+            base_paths, _m, _h = _parse_mapping(class_args)
+            bases = base_paths or [""]
 
-            # 方法级映射：逐个注解块解析。
-            # 兼容 @GetMapping("/x")、@GetMapping(value="/x")、
-            #      @GetMapping(value = ("/x"))、@GetMapping({"/x","/y"})
-            # 数组形式声明多条路由，必须逐条抽取。
-            for mm in MAPPING_RE.finditer(src):
-                meth = mm.group(1).upper()
-                args = _balanced(src, mm.end() - 1)
-                paths = [p for p in STR_RE.findall(args) if p.startswith("/")]
+            for start, end, verb, args in mappings:
+                if start == class_start:
+                    continue          # 类级映射本身不产生路由
+                paths, methods, has_attr = _parse_mapping(args)
+                if verb == "Request":
+                    meths = methods or ["ANY"]
+                else:
+                    meths = [verb.upper()]
                 if not paths:
-                    continue
+                    if has_attr:
+                        continue      # 路径不是字面量，取不到，跳过
+                    paths = [""]
                 for base in bases:
                     for pv in paths:
-                        routes.append({
-                            "method": meth,
-                            "path": ("/" + base + pv).replace("//", "/"),
-                            "module": m["name"],
-                            "file": ctx.rel(path),
-                        })
+                        for meth in meths:
+                            routes.append({
+                                "method": meth,
+                                "path": _join_path(base, pv),
+                                "module": m["name"],
+                                "file": ctx.rel(path),
+                            })
     routes.sort(key=lambda r: (r["module"], r["path"], r["method"]))
     return routes
 

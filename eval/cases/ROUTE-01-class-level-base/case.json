@@ -1,0 +1,14 @@
+{
+  "id": "ROUTE-01-class-level-base",
+  "desc": "类级 @RequestMapping 必须是基址；没有类级映射时，方法级 @RequestMapping 不能被当基址",
+  "steps": ["extract"],
+  "expect": {
+    "exit": 0,
+    "files_contain": {
+      ".agent-contract/facts/demo-routes.json": "\"/items/list\""
+    },
+    "files_not_contain": {
+      ".agent-contract/facts/demo-routes.json": "/order/{id}/detail"
+    }
+  }
+}

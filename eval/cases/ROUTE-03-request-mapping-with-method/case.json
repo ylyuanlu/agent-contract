@@ -1,0 +1,11 @@
+{
+  "id": "ROUTE-03-request-mapping-with-method",
+  "desc": "方法级 @RequestMapping(method = RequestMethod.X) 必须被抽出来（它就是一条路由）",
+  "steps": ["extract"],
+  "expect": {
+    "exit": 0,
+    "files_contain": {
+      ".agent-contract/facts/demo-routes.json": "\"/user/info\""
+    }
+  }
+}

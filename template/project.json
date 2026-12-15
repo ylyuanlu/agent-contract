@@ -2,7 +2,7 @@
   "name": "your-project",
   "description": "项目层配置。路径基准见契约层 CHARTER.md §2：facts_dir/rules_dir/knowledge_dir/ledger_dir 相对本文件；root 指向项目根（相对本文件，项目层在 .agent-contract/ 下时填 ..）；adapters[].root、projection、budget、validation.commands[].cwd、protected.paths 相对项目根。adapters 默认为空——先跑通 init→project→check，再按 _adapter_example 填；_adapter_example 只是示例，机制不读取它。",
 
-  "contract_version": "0.3.0",
+  "contract_version": "0.3.1",
 
   "root": "..",
 

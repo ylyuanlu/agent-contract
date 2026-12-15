@@ -1,0 +1,23 @@
+{
+  "name": "ROUTE-04",
+  "contract_version": "0.3.1",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "rule_files_skip": [],
+  "adapters": [
+    {
+      "name": "nextjs",
+      "scope": "frontend",
+      "root": "src",
+      "options": {
+        "scope_label": "frontend",
+        "api_dir": "api",
+        "api_prefix": "api/"
+      }
+    }
+  ],
+  "extractors": [],
+  "checks": []
+}

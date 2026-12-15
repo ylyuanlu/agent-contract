@@ -1,0 +1,56 @@
+{
+  "name": "ROUTE-05",
+  "contract_version": "0.3.1",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "rule_files_skip": [],
+  "adapters": [
+    {
+      "name": "java_spring",
+      "scope": "backend",
+      "root": "src",
+      "options": {
+        "scope_label": "backend",
+        "controller_suffix": "Controller.java",
+        "module_roots": [
+          {
+            "dir": "modules",
+            "include_prefix": "",
+            "strip_prefixes": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "nextjs",
+      "scope": "frontend",
+      "root": "src",
+      "options": {
+        "scope_label": "frontend",
+        "api_dir": "api",
+        "api_prefix": "api/"
+      }
+    }
+  ],
+  "extractors": [],
+  "comparisons": [
+    {
+      "name": "client-server-routes",
+      "left": {
+        "kind": "api_literals",
+        "scope": "frontend",
+        "path_field": "url"
+      },
+      "right": {
+        "kind": "routes",
+        "scope": "backend",
+        "path_field": "path",
+        "group_field": "module"
+      },
+      "prefix": "api/"
+    }
+  ],
+  "checks": []
+}

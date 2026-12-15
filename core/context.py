@@ -12,7 +12,7 @@ import os
 import re
 
 SCHEMA_VERSION = "1.0"
-CONTRACT_VERSION = "0.3.0"
+CONTRACT_VERSION = "0.3.1"
 
 # 契约层变更时递增。项目层在 project.json 里记录它依赖的版本，
 # 版本不匹配时 check 告警——契约层演进不该静默弄坏已有项目层。

@@ -1,0 +1,14 @@
+{
+  "id": "ROUTE-04-commented-client-api-not-a-fact",
+  "desc": "被注释掉的客户端接口常量不是事实（算进去会报出根本不存在的调用）",
+  "steps": ["extract"],
+  "expect": {
+    "exit": 0,
+    "files_not_contain": {
+      ".agent-contract/facts/frontend-api_literals.json": "api/demo/old/list"
+    },
+    "files_contain": {
+      ".agent-contract/facts/frontend-api_literals.json": "api/demo/new/list"
+    }
+  }
+}

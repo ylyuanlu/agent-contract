@@ -1,0 +1,11 @@
+{
+  "id": "ROUTE-02-verb-mapping-without-slash",
+  "desc": "动词映射的路径不带前导斜杠时也必须被抽出来（丢掉它等于后端接口不存在）",
+  "steps": ["extract"],
+  "expect": {
+    "exit": 0,
+    "files_contain": {
+      ".agent-contract/facts/demo-routes.json": "\"/eps\""
+    }
+  }
+}

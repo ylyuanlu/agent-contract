@@ -40,6 +40,52 @@ def _dep_version(pkg_text, name):
 
 # ---------------------------------------------------------------- api_literals
 
+def _strip_js_comments(src):
+    """移除 JS 行注释与块注释，保留字符串字面量内容。
+
+    必要性：被注释掉的接口常量不是事实。api.js 里常留着一整段注释掉的
+    旧接口定义（改接口路径时注释旧行），把它们算进 api_literals 会让
+    比对报出"前端调了后端没有的接口"——而这些接口根本没人调。
+    """
+    out = []
+    i = 0
+    n = len(src)
+    while i < n:
+        c = src[i]
+        if c in "\"'`":
+            quote = c
+            out.append(c)
+            i += 1
+            while i < n:
+                out.append(src[i])
+                if src[i] == "\\" and i + 1 < n:
+                    out.append(src[i + 1])
+                    i += 2
+                    continue
+                if src[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "/":
+            end = src.find("\n", i)
+            if end == -1:
+                break
+            out.append("\n" * src[i:end].count("\n"))
+            i = end
+            continue
+        if c == "/" and i + 1 < n and src[i + 1] == "*":
+            end = src.find("*/", i + 2)
+            if end == -1:
+                break
+            out.append("\n" * src[i:end + 2].count("\n"))
+            i = end + 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def _extract_api_literals(ctx):
     """抽取接口调用字面量。
 
@@ -62,7 +108,7 @@ def _extract_api_literals(ctx):
     for fn in sorted(os.listdir(d)):
         if not fn.endswith(".js") or fn in skip:
             continue
-        src = ctx.read(os.path.join(d, fn))
+        src = _strip_js_comments(ctx.read(os.path.join(d, fn)))
         if not src:
             continue
         for m in pat.finditer(src):
