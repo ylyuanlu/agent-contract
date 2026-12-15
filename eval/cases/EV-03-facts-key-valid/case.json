@@ -1,0 +1,15 @@
+{
+  "id": "EV-03-facts-key-valid",
+  "desc": "事实指针的 #key 真实存在必须放行（三种键形态都要认）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "report": {
+      "fail": 0,
+      "constraints": { "EV-03": null, "EV-04": null, "EV-05": null }
+    }
+  },
+  "files": {
+    ".agent-contract/facts/demo-counters.json": "{\n  \"kind\": \"counters\",\n  \"scope\": \"demo\",\n  \"adapter\": \"counter\",\n  \"schema_version\": \"1.0\",\n  \"stats\": {\"total\": 2},\n  \"items\": [\n    {\"key\": \"files\", \"value\": 3},\n    {\"name\": \"Widget\", \"members\": [\"run\"]}\n  ]\n}\n"
+  }
+}

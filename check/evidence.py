@@ -17,6 +17,7 @@
 框架无从校验，拦住它等于不让沉淀经验。
 """
 
+import json
 import os
 import re
 
@@ -42,6 +43,44 @@ def _classes_index(facts):
     return idx
 
 
+def _facts_files_index(ctx):
+    """索引事实文件里所有可被指针引用的键。
+
+    返回 {文件名: {键集合}}。键的三种来源都收进来：
+        - 文档顶层键        （如某份事实文件的统计字段）
+        - item 的 name/key 值（如某份事实文件里的一个具名条目）
+        - item 内的字段名    （如某份事实文件的条目结构字段）
+
+    ⚠️ 按**文件名**索引，不按 kind：ctx["facts"] 按 kind 分组，
+    而同一个 kind 可能有多份（不同 scope），按 kind 定位会张冠李戴。
+    指针里写的是文件名，这里就按文件名找。
+    """
+    idx = {}
+    facts_dir = ctx.get("facts_dir")
+    if not facts_dir or not os.path.isdir(facts_dir):
+        return idx
+    for fn in sorted(os.listdir(facts_dir)):
+        if not fn.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(facts_dir, fn), encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(doc, dict):
+            continue
+        keys = set(doc.keys())
+        for it in doc.get("items", []):
+            if not isinstance(it, dict):
+                continue
+            keys.update(it.keys())
+            for field in ("name", "key"):
+                if it.get(field):
+                    keys.add(it[field])
+        idx[fn] = keys
+    return idx
+
+
 def _normalize_class(cls):
     """去掉类名上的文件后缀：`SomeClass.<ext>` → `SomeClass`。
 
@@ -53,7 +92,7 @@ def _normalize_class(cls):
             return head
     return cls
 
-def resolve_pointer(ctx, ptr, classes, strict=True):
+def resolve_pointer(ctx, ptr, classes, strict=True, facts_keys=None):
     r"""校验单个指针。有效返回 None，否则返回 (级别, 说明)。
 
     级别 ∈ {"fail", "warn", "skip"}。
@@ -63,6 +102,9 @@ def resolve_pointer(ctx, ptr, classes, strict=True):
     指针里不带任何技术栈后缀白名单——路径只按"是否含路径分隔符"来识别，
     换语言不会漏检。分隔符认 "/" 与 "\" 两种：Windows 上写出来的路径
     带反斜杠，只认 "/" 会把一个真实指针当成类名，误判成"格式不认识"。
+    facts_keys：事实文件里可被引用的键（见 _facts_files_index）。
+    给了就校验 facts/ 指针的 #key 是否真实存在——只校验文件存在的话，
+    锚点里的键名写错也没人知道，证据链是断的。
     """
     ptr = ptr.strip()
     if not ptr:
@@ -77,10 +119,16 @@ def resolve_pointer(ctx, ptr, classes, strict=True):
 
     # 1) 事实文件引用
     if ptr.startswith("facts/") or ptr.startswith("facts\\"):
-        rel = ptr.split("#")[0]
+        rel, _, key = ptr.partition("#")
         rel = rel[len("facts/"):] if rel.startswith("facts/") else rel[len("facts\\"):]
         if not os.path.isfile(os.path.join(ctx["facts_dir"], rel)):
             return ("fail", "指向不存在的事实文件 %s" % ptr)
+        # 文件在，但 #key 指向的东西不在 —— 锚点名写错了，等于没有锚点
+        if key and facts_keys is not None:
+            known = facts_keys.get(rel)
+            if known is not None and key not in known:
+                return ("fail", "指向的事实 %s 里没有 %s 这个键（键名写错或事实已变）"
+                        % (rel, key))
         return None
 
     # 2) 源文件引用：只看有没有路径分隔符，不猜后缀
@@ -130,6 +178,7 @@ def _scan(ctx, rep, directory, label, field_names, level="fail"):
         return 0
     strict = level == "fail"
     classes = _classes_index(ctx["facts"])
+    facts_keys = _facts_files_index(ctx)
     total = 0
     broken = []
 
@@ -149,7 +198,7 @@ def _scan(ctx, rep, directory, label, field_names, level="fail"):
                 continue
             total += len(ptrs)
             for p in ptrs:
-                err = resolve_pointer(ctx, p, classes, strict=strict)
+                err = resolve_pointer(ctx, p, classes, strict=strict, facts_keys=facts_keys)
                 if not err:
                     continue
                 lvl, msg = err

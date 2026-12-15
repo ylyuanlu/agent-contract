@@ -1,0 +1,14 @@
+{
+  "id": "EV-02-facts-key-not-in-fact",
+  "desc": "事实指针的 #key 不存在必须阻断（锚点写错等于没有锚点）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 1,
+    "report": {
+      "constraints": { "EV-02": "fail" }
+    }
+  },
+  "files": {
+    ".agent-contract/facts/demo-counters.json": "{\n  \"kind\": \"counters\",\n  \"scope\": \"demo\",\n  \"adapter\": \"counter\",\n  \"schema_version\": \"1.0\",\n  \"items\": [\n    {\"key\": \"files\", \"value\": 3},\n    {\"key\": \"lines\", \"value\": 42}\n  ]\n}\n"
+  }
+}
