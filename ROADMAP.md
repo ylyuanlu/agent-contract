@@ -175,7 +175,7 @@
 
 ### 欠账 G：检查模块不应写回事实层
 
-- **已还清（未发布）：** `check/drift.py` 改为调用 `core/extract.py --out <临时目录>`，
+- **已还清（0.4.0）：** `check/drift.py` 改为调用 `core/extract.py --out <临时目录>`，
   在临时目录重算并比对，不再覆盖 `facts/`；事实层写入仍只由 `agentc extract` 负责。
   以下为原记录。
 
@@ -191,7 +191,7 @@
 
 ### 欠账 H：`check` 不该默认做重活
 
-- **部分还清（未发布）：** validation 改为默认跳过，需要时显式加
+- **部分还清（0.4.0）：** validation 改为默认跳过，需要时显式加
   `agentc check --validate`；`retest` / `retire` 干跑内部跳过 validation 与 drift。
   **仍未做：** drift 每次重算的缓存策略、插件全量扫描的哈希缓存——这两项需先定
   "事实层何时算过期/缓存键怎么定"，避免退化成"从不检查漂移"。以下为原记录。
@@ -221,9 +221,9 @@
 - **落地条件**：与欠账 F、G 一并处理——三者同源：
   **检查层要快、只读、且不替项目做它没要求的事**。
 
-### 欠账 I：退役闭环未成形
+### 欠账 I：退役闭环未成形 —— **已还清（0.4.0）**
 
-- **现状**：机制已实现，并已在真实项目中完成一次完整退役验收（2026-12-29）。已完成：
+- **现状**：机制已实现，并已在真实项目中完成一次完整退役验收（2026-12-29），随 0.4.0 发布。已完成：
   - `check` 追加 `ledger/check-history.jsonl`、维护 `ledger/constraints.json`，
     并检测“约束消失但无退役记录”的静默删除（阻断）；
   - `agentc audit` 输出结构化退役候选 `ledger/retirement-candidates.json`；
@@ -238,7 +238,7 @@
     新增/修改/恢复及 provenance；
   - `check` 对过期知识告警；知识可经 `retire` 退役并留记录；
   - eval 用例 RL-01～RL-16 覆盖。
-- **仍欠什么**：版本号待发布时按语义化版本升 minor（验收记录与命令输出保留在项目侧台账）。
+- **证据**：验收记录与命令输出保留在项目侧台账（`ledger/retirements.jsonl` 等）。
 - **设计依据**：[docs/retirement-loop.md](docs/retirement-loop.md)
   （数据模型、命令契约、硬不变量、迁移与 eval 用例清单）。
 

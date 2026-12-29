@@ -77,7 +77,7 @@ def build_project(cid, case, workdir):
     else:
         cfg = {
             "name": cid,
-            "contract_version": "0.3.2",
+            "contract_version": "0.4.0",
             "root": "..",
             "facts_dir": "facts",
             "rules_dir": "rules",

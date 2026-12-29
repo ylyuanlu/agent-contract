@@ -3,7 +3,7 @@
 格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## 未发布
+## 0.4.0 - 2026-12-29
 
 ### 新增
 
@@ -39,8 +39,8 @@
 - eval 新增 RL-01～RL-16 共 16 个用例（全套 56 例通过）；eval runner 增加
   `drop-block:` / `save:` / `restore:` 伪命令与 `files_unchanged` 断言。
 
-> 退役闭环机制已实现并通过 eval，已在真实项目中完成一次完整退役验收（2026-12-29）；
-> 版本号待发布时按语义化版本升 minor。
+> 退役闭环机制已实现并通过 eval，已在真实项目中完成一次完整退役验收（2026-12-29）。
+> **升级提示**：项目层 `project.json` 的 `contract_version` 需同步改为 `0.4.0`。
 
 ## 0.3.2 - 2026-12-15
 
