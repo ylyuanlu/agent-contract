@@ -3,6 +3,45 @@
 格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 未发布
+
+### 新增
+
+- **退役闭环。** 补上“规则有入口也有出口”的承诺，实现依据见
+  [docs/retirement-loop.md](docs/retirement-loop.md)：
+  - `check` 追加 `ledger/check-history.jsonl`、维护 `ledger/constraints.json`，
+    并阻断“约束消失但没有 `ledger/retirements.jsonl` 退役记录”的静默删除；
+  - `agentc audit` 输出结构化退役候选 `ledger/retirement-candidates.json`
+    （证据失效、两季零命中、无 enforcer、物理执行未验证；数据不足单独标注）；
+  - 新增 `agentc selftest`：负样例自检（插件声明 `SELFTEST` 或 `NO_SELFTEST`），
+    空壳插件判失败；新写/修改的机器执行约束在 `check` 时必须通过自检
+    （首跑基线视为存量，不追溯拦截）；**插件内容变化同样触发**，未通过时
+    `pending_selftest` 挂起并持续阻断，误删后原样恢复不触发；
+  - 新增 `agentc retire <ID>`（约束与知识均可）：默认干跑；`--apply --approved-by <人>`
+    事务化执行（删除规则/空文件、联动移除插件 `ENFORCES`、写退役记录、重投影、终检；
+    终检失败回滚）；知识退役记录带 `"target": "knowledge"`；
+  - `agentc audit --fail-on-candidates` 供 CI；审计输出新增 `knowledge_candidates`、
+    `enforce_stats`、`escalation_rules`、`missing_provenance`，并检测重复
+    `statement` / `failure_mode`；
+  - `check` 对 `expires` 已过期的知识告警；
+  - 新增 `ledger/constraint-changes.jsonl`：记录非基线的约束新增/修改/恢复事件与
+    `provenance`。
+
+### 变更
+
+- `agentc retest` 改为只读干跑：在临时副本上删除，不改真源、不写台账；
+  `--keep` 保留为兼容写法，内部委托给 `retire --apply`。
+- `check` 默认跳过 validation 验收命令（避免每次检查都编译）；需要时显式加
+  `agentc check --validate`；`retest` / `retire` 干跑内部跳过 validation 与 drift。
+- **漂移检查不再写回事实层**：`check/drift.py` 改为调用 `core/extract.py --out <临时目录>`
+  在临时目录重算后比对，事实层只由 `agentc extract` 写入（偿还 ROADMAP 欠账 G）。
+- 模板检查插件补充 `SELFTEST` / `NO_SELFTEST` 说明。
+- eval 新增 RL-01～RL-16 共 16 个用例（全套 56 例通过）；eval runner 增加
+  `drop-block:` / `save:` / `restore:` 伪命令与 `files_unchanged` 断言。
+
+> 退役闭环机制已实现并通过 eval，但尚未在真实项目中完成一次退役验收；
+> 版本号待验收后按语义化版本升 minor。
+
 ## 0.3.2 - 2026-12-15
 
 ### 修复
@@ -60,7 +99,7 @@
 
 ## 0.1.0 - 2026-12-12
 
-首个版本：契约层自身完整（判据、格式、机制、空模板、评估用例），**尚未由真实项目验证**。
+首个版本：契约层自身完整（判据、格式、机制、空模板、评估用例）。
 
 - 三层职责与单向依赖
 - 双判据准入（缺 `failure_mode` 或 `retirement_signal` 即拒收）

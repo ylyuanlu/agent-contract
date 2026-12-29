@@ -10,14 +10,16 @@
 [![shell](https://img.shields.io/badge/shell-bash%203.2%2B%20%7C%20PowerShell%205.1%2B-blue.svg)](#前置要求)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-> **状态**：契约层自身完整，**尚未由真实项目验证**。`facts` 格式与检查报告可能随小版本变化，
+> **状态**：契约层自身完整，已在真实项目中验证。`facts` 格式与检查报告可能随小版本变化，
 > 升级前按[升级与回滚](docs/versioning.md#升级与回滚)逐个项目确认。详见 [ROADMAP.md](ROADMAP.md)「已经做完的」。
+> 退役闭环机制已实现并通过 eval，尚待真实项目完成一次退役验收（见 ROADMAP 欠账 I）。
 
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
-> 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)。
+> 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)；
+> 退役闭环的设计与实现口径见 [docs/retirement-loop.md](docs/retirement-loop.md)。
 
 **下文命令一律写作 `agentc <子命令>`**——装好之后它在 PATH 上。
-没装的话，**项目命令**（`init` `extract` `check` `project` `query` `audit` `retest` `protect` `selfcheck`）
+没装的话，**项目命令**（`init` `extract` `check` `project` `query` `audit` `retest` `selftest` `retire` `protect` `selfcheck`）
 可以用 `python <框架路径>/cli.py <子命令>` 等价替代（Windows 上是 `python`，POSIX 上是 `python3`，
 两个名字都认）；**安装与版本命令**（`install` `ls` `use` `ls-remote` `doctor` `which` `current` `remote`）
 只有 `agentc` 有，`cli.py` 里没有对应实现。
@@ -539,15 +541,20 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 |---|---|
 | `init <dir>` | 从 `template/` 生成空项目层 |
 | `extract` | 调度抽取器，产出 `facts/`（事实的唯一写入路径） |
-| `check` | 门禁：漂移 / 双判据 / 执行指向 / 证据 / 知识 / 契约 / 投影 / 受保护路径 / 体积 / 验收 |
+| `check` | 门禁：漂移 / 双判据 / 执行指向 / 证据 / 知识 / 契约 / 投影 / 受保护路径 / 体积（validation 默认跳过，`--validate` 显式运行） |
 | `project` | 真源 → agent 加载点（可同时喂多个 agent） |
 | `query <子命令>` | 按需查事实，不把数千条路由读进上下文 |
-| `audit` | 退役审计清单（流程见 [AUDIT.md](AUDIT.md)） |
-| `retest <ID>` | 删除测试：摘掉一条约束，跑 check 看是否退化 |
+| `audit` | 退役审计清单 + 机器可判候选（`--fail-on-candidates` 供 CI；写 `ledger/retirement-candidates.json`，流程见 [AUDIT.md](AUDIT.md)） |
+| `retest <ID>` | 只读删除测试：在临时副本上摘掉一条约束，看是否退化；`--keep` 委托给 `retire --apply` |
+| `selftest` | 负样例自检：证明每条机器执行约束的插件真的会拦（`SELFTEST` / `NO_SELFTEST`） |
+| `retire <ID>` | 退役单一入口（约束或知识）：默认干跑；`--apply --approved-by <人> --yes` 事务化删除 + 记录 + 重投影 + 终检，失败回滚 |
 | `protect` | 记录受保护路径基线 |
 | `selfcheck` | 自检契约层自身：是否出现技术栈标识或领域概念 |
 
-`check` 可加 `--skip a,b` 跳过指定检查模块（`retest` 内部用它在删除测试时跳过投影比对）。
+`check` 可加 `--skip a,b` 跳过指定检查模块（`retest` / `retire` 干跑内部用它跳过投影、漂移与验收）。
+`check` 默认**跳过 validation 验收命令**（避免每次检查都编译后端）；需要时显式加 `--validate`。
+`check` 同时维护 `ledger/constraints.json`（状态与插件哈希索引）与 `ledger/check-history.jsonl`（只追加历史），
+并阻断“约束消失但没有 `ledger/retirements.jsonl` 退役记录”的静默删除；`expires` 过期的知识会告警。
 
 ### 安装与版本命令
 
@@ -624,7 +631,8 @@ agent 判断错了也不要紧——**漏跑会被门禁报出来**，`check` �
 | 有没有动不该动的 | `protected.paths` | 越界了吗 |
 
 `validation` 跑项目自己的命令（测试 / lint / 类型检查），把退出码与输出尾部落到
-`ledger/evidence/validation.json`。`protected` 先由 `cli.py protect` 记一次基线，
+`ledger/evidence/validation.json`；默认跳过，需要时显式 `agentc check --validate`。
+`protected` 先由 `cli.py protect` 记一次基线，
 之后任何改动都会被报出来：`mode=readonly` 阻断，`mode=evidence` 警告但要求补证据。
 
 后两者都在项目层 `project.json` 里声明，契约层只执行、不判断。
