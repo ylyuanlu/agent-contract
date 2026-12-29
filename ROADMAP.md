@@ -237,7 +237,7 @@
     重复 `statement`/`failure_mode` 提示；新增 `ledger/constraint-changes.jsonl` 记录
     新增/修改/恢复及 provenance；
   - `check` 对过期知识告警；知识可经 `retire` 退役并留记录；
-  - eval 用例 RL-01～RL-16 覆盖。
+  - eval 用例 RL-01～RL-20 覆盖。
 - **证据**：验收记录与命令输出保留在项目侧台账（`ledger/retirements.jsonl` 等）。
 - **设计依据**：[docs/retirement-loop.md](docs/retirement-loop.md)
   （数据模型、命令契约、硬不变量、迁移与 eval 用例清单）。

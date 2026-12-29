@@ -1,0 +1,13 @@
+{
+  "id": "RL-17-knowledge-state-index",
+  "desc": "check 建立知识状态索引并累计评估次数；首跑基线不写变更记录",
+  "steps": ["check", "check"],
+  "expect": {
+    "exit": 0,
+    "files_present": [".agent-contract/ledger/knowledge.json"],
+    "files_absent": [".agent-contract/ledger/knowledge-changes.jsonl"],
+    "files_contain": {
+      ".agent-contract/ledger/knowledge.json": "\"evaluation_count\": 2"
+    }
+  }
+}

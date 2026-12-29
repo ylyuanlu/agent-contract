@@ -50,11 +50,16 @@ agentc audit
 - 重复检测：`failure_mode` / `statement` 归一化后完全相同的约束会标为
   `duplicate_failure_mode` / `duplicate_statement` 候选。
 
-CI 用法：
+CI 与定时接入：
 
 ```bash
 agentc audit --fail-on-candidates   # 有约束候选或过期知识候选时退出码 1
 ```
+
+现成的 GitHub Actions 定时/手动模板见 [docs/audit-workflow.yml](docs/audit-workflow.yml)：
+复制为项目的 `.github/workflows/audit.yml` 即可（每周一执行，产物上传
+`ledger/retirement-candidates.json`）。其他 CI 保留同一条命令；安装与版本钉法见
+[docs/versioning.md](docs/versioning.md)。
 
 ### 1.5 负样例自检（证明“物理执行”不是空壳）
 
@@ -168,7 +173,10 @@ agentc retire API-03 --apply --approved-by 张三 --trigger signal_hit --detail 
 - 退役记录写入后，该约束状态变为 `retired`，此后不再重复报错；
 - 知识条目也可用 `agentc retire <ID|主题>` 退役：记录带 `"target": "knowledge"`，
   同样事务化删除、重投影、终检，失败回滚；`check` 对 `expires` 已过期的知识告警；
-- 不要手改规则删除绕开 `retire`：那会被上述检测直接拦下。
+- 知识台账与约束台账同构：`ledger/knowledge.json` 维护条目状态与评估次数，
+  `ledger/knowledge-changes.jsonl` 记录新增/修改/恢复；已知知识条目消失但没有
+  `"target": "knowledge"` 退役记录 → 阻断（未走退役流程），首跑仅建基线；
+- 不要手改规则或知识删除绕开 `retire`：那会被上述检测直接拦下。
 
 ## 常见错误
 

@@ -23,8 +23,8 @@
 | 项 | 状态 | 已落地 | 缺口 |
 |---|---|---|---|
 | P0-1 selftest 绑定插件哈希 | ✅ | 插件哈希变更触发自检，`pending_selftest` 持续阻断；`retire` 保留挂起；RL-11/12 | `SELFTEST.positive` 仍可选 |
-| P0-2 audit 进入 CI / 定时 | 🟡 | `audit --fail-on-candidates`；AUDIT.md 用法 | 无现成 CI workflow / 定时模板 |
-| P0-3 知识生命周期最小闭环 | 🟡 | 过期告警；知识 `retire` 留痕；RL-14/15 | 无状态历史/静默删除检测/变更留痕；**“90 天引用数”无法可靠观测，暂不作自动判据（见 ROADMAP 欠账 J）** |
+| P0-2 audit 进入 CI / 定时 | ✅ | `audit --fail-on-candidates`；AUDIT.md；`docs/audit-workflow.yml` | — |
+| P0-3 知识生命周期最小闭环 | 🟡 | 过期告警；知识 `retire` 留痕；RL-14/15；`knowledge.json` / `knowledge-changes.jsonl` 状态索引、静默删除阻断与变更留痕（RL-17～19）、重复 ID 告警（RL-20） | 宿主直读文件的自动采集（架构限制）；**“90 天引用数”无法可靠观测，暂不作自动判据（见 ROADMAP 欠账 J）** |
 | P0-4 恢复误删不触发自检 | ✅ | RL-12 | — |
 | P1-5 审批 / 作者留痕 | 🟡 | `constraint-changes.jsonl` 记录 provenance；audit 统计缺失 | 无 `approved_by` 强制或审批阻断 |
 | P1-6 escalation 统计与提示 | 🟡 | audit 输出 `escalation_rules` | 无例外事件记录，无法统计常写例外 |
@@ -38,8 +38,9 @@
 
 - [x] 真实项目完成一次完整退役（候选 → 删除测试 → 人工确认 → `retire --apply` → 记录 → 重投影 → 终检），已于 2026-12-29 完成，随 0.4.0 发布；
 - [ ] 正样例强制与存量迁移策略；
-- [ ] audit 的 CI / 定时接入模板；
-- [ ] 知识状态历史、静默删除检测、变更留痕；宿主直读文件的自动采集；
+- [x] audit 的 CI / 定时接入模板（`docs/audit-workflow.yml`）；
+- [x] 知识状态历史、静默删除检测、变更留痕（`ledger/knowledge.json`、`ledger/knowledge-changes.jsonl`）；
+- [ ] 宿主直读文件的自动采集（与欠账 J 同源，待宿主级读取观测能力）；
 - [ ] 新增/修改约束是否强制 `approved_by`；例外事件闭环；相似度/覆盖辅助；
 - [ ] 欠账 J：知识“写了没人用”无法可靠观测；暂不承诺自动度量，等宿主级读取观测
       能力（受控 hook / 项目内统一入口）具备后再定口径实现；不实现伪遥测；

@@ -1,7 +1,7 @@
 # 退役闭环实施说明
 
 > **状态：机制已实现，并已在真实项目中完成一次完整退役验收（2026-12-29）。**
-> 代码与 eval 用例已落地（RL-01～RL-16 全绿），随 0.4.0 发布。
+> 代码与 eval 用例已落地（RL-01～RL-20 全绿），随 0.4.0 发布。
 > 判据来源仍是 [CHARTER.md](../CHARTER.md) §4，审计流程见 [AUDIT.md](../AUDIT.md)；
 > 本文既是设计依据，也记录实现时的最终口径（与初稿的差异见各节）。
 > 退役闭环之后继续补闭环治理的原始方案与剩余项见
@@ -129,6 +129,15 @@
 
 派生文件，允许覆盖，不入提交基线要求。字段见 §5.3。
 
+### 4.5 `knowledge.json` / `knowledge-changes.jsonl`（知识台账）
+
+- `knowledge.json`：知识状态索引（`status: active|missing|retired`、`first_seen`、
+  `last_evaluated`、`evaluation_count`、`sha256`、`expires`），机器维护；
+- `knowledge-changes.jsonl`：知识新增/修改/恢复事件（含 `provenance`），只追加；
+- `check` 对照上一版状态索引与 `retirements.jsonl`：知识条目消失但没有
+  `"target": "knowledge"` 的退役记录 → 阻断（未走退役流程）；首跑仅建基线；
+- 知识不度量读取次数：当前架构无法可靠观测 agent 直接读文件（见 ROADMAP 欠账 J）。
+
 ## 5. 命令与流程
 
 ### 5.1 `agentc check`
@@ -143,6 +152,9 @@
    记一条 `kind=defect` 的阻断（或按既有等级约定阻断），提示
    “未走退役流程”。若存在记录，则把状态标为 `retired`。
    已有项目首跑此版本时：仅建档，不追溯报错；从第二次 check 起生效。
+4. 同步知识台账（`knowledge.json`、`knowledge-changes.jsonl`）：同样的静默删除检测
+   （按 `"target": "knowledge"` 的退役记录匹配）与新增/修改/恢复留痕；
+   首跑仅建基线。
 
 ### 5.2 负样例与 `agentc selftest`（补“物理执行未验证”）
 
@@ -246,8 +258,8 @@ NO_SELFTEST = "<原因>"
 
 1. 每条约束必须有非空 `retirement_signal`（沿用现有门禁）；
 2. 每条带机器执行器的约束必须有负样例，或显式登记“未验证”并进入 `audit` 清单；
-3. 任何约束从 `constraints.json` 的 active 集合消失，必须有对应的
-   `retirements.jsonl` 记录，否则 `check` 阻断；
+3. 任何约束或知识从状态索引的 active 集合消失，必须有对应的
+   `retirements.jsonl` 记录（知识记录带 `"target": "knowledge"`），否则 `check` 阻断；
 4. 退役记录必须包含触发依据、人工确认人、前后计数、规则哈希与删除内容；
 5. `retire --apply` 必须完成“删规则 + 写记录 + 重投影 + 终检”全部动作，
    不允许只删文件不投影；失败必须回滚。
@@ -265,7 +277,7 @@ NO_SELFTEST = "<原因>"
 
 ## 8. Eval 用例清单（已全部补齐）
 
-实施状态：RL-01～RL-16 已落地并通过；全套 eval 覆盖（详见 CHANGELOG）。
+实施状态：RL-01～RL-20 已落地并通过；全套 eval 覆盖（详见 CHANGELOG）。
 
 | 用例 | 断言 |
 |---|---|
@@ -285,6 +297,10 @@ NO_SELFTEST = "<原因>"
 | RL-14 | 知识 `expires` 过期在 `check` 告警 |
 | RL-15 | 过期知识可经 `retire` 退役并写入 `"target":"knowledge"` 记录 |
 | RL-16 | validation 默认跳过，显式 `--validate` 才运行 |
+| RL-17 | `check` 建立 `knowledge.json` 状态索引并累计评估次数；首跑基线不写变更记录 |
+| RL-18 | 手工删除知识（无退役记录）→ `check` 阻断，状态标 `missing` |
+| RL-19 | 知识条目修改写入 `knowledge-changes.jsonl` |
+| RL-20 | 多条知识重复使用同一 ID 时 `check` 告警（不阻断） |
 
 ## 9. 实施拆分与顺序
 
@@ -294,6 +310,6 @@ NO_SELFTEST = "<原因>"
 2. **负样例协议与 `selftest`**：已完成（`core/selftest.py`、插件 `SELFTEST`/`NO_SELFTEST`、新约束自检门禁）；
 3. **`audit` 候选清单**：已完成（`ledger/retirement-candidates.json`）；
 4. **`retest` 只读化 + `retire` 单入口**：已完成（事务、确认、退役记录、回滚、插件 ENFORCES 联动清理）；
-5. **eval 用例**：RL-01～RL-16 已完成；真实项目完整退役验收已完成（2026-12-29）；
+5. **eval 用例**：RL-01～RL-20 已完成；真实项目完整退役验收已完成（2026-12-29）；
 6. **文档收尾**：CHARTER §4、AUDIT、ROADMAP、CHANGELOG、README 已同步；
    版本号已按语义化版本升 minor（0.4.0）。

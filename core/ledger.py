@@ -8,13 +8,16 @@
 为什么需要它：
     `check` 曾只覆盖一份 check-report.json，没有历史，导致"连续两季无人违反"
     这种退役判据根本无法度量；规则被手工删掉也没有任何记录能区分"故意退役"
-    与"误删"。这里补上三份只追加/机器维护的台账：
+    与"误删"。这里补上只追加/机器维护的台账：
 
-    constraints.json      当前已知约束的状态索引（机器维护）
-    check-history.jsonl   每次 check 的摘要（只追加）
-    retirements.jsonl     退役事件记录（只追加，只能由 retire 写入）
+    constraints.json          当前已知约束的状态索引（机器维护）
+    knowledge.json            当前已知知识的状态索引（机器维护）
+    check-history.jsonl       每次 check 的摘要（只追加）
+    retirements.jsonl         退役事件记录（只追加，只能由 retire 写入）
+    constraint-changes.jsonl  约束新增/修改/恢复记录（只追加）
+    knowledge-changes.jsonl   知识新增/修改/恢复记录（只追加）
 
-    约束是否"消失但无退役记录"由 check 对照 constraints.json 与
+    约束或知识是否"消失但无退役记录"由 check 对照状态索引与
     retirements.jsonl 判定（静默删除检测）。
 """
 
@@ -28,6 +31,8 @@ from core.context import (STRUCTURAL_TITLES, CONTRACT_VERSION, block_id,
                           parse_fields, read_text)
 
 STATE_FILE = "constraints.json"
+KNOWLEDGE_STATE_FILE = "knowledge.json"
+KNOWLEDGE_CHANGES_FILE = "knowledge-changes.jsonl"
 HISTORY_FILE = "check-history.jsonl"
 RETIRE_FILE = "retirements.jsonl"
 CANDIDATES_FILE = "retirement-candidates.json"
@@ -111,20 +116,69 @@ def collect_constraints(ctx):
     return out
 
 
-def load_state(ctx):
-    """读约束状态索引。文件不存在返回 None（首跑基线）。"""
-    doc = load_json(ledger_path(ctx, STATE_FILE))
-    if not isinstance(doc, dict) or not isinstance(doc.get("constraints"), dict):
+def collect_knowledge(ctx):
+    """收集当前参与检查的全部知识条目。
+
+    键与 audit / retire 一致：标题里的 ID，没有 ID 时用标题本身。
+    sha256 按块计算，便于区分单条修改。
+    """
+    out = {}
+    kdir = ctx.get("knowledge_dir")
+    if not kdir or not os.path.isdir(kdir):
+        return out
+    for fn in content_files(kdir, ctx.get("rule_files_skip")):
+        text = read_text(os.path.join(kdir, fn))
+        for title, start, end in block_spans(text):
+            if title.lower() in STRUCTURAL_TITLES:
+                continue
+            content = text[start:end]
+            fields = parse_fields(content)
+            if not fields.get("claim"):
+                continue
+            kid = block_id(title) or title.strip()
+            if not kid:
+                continue
+            out[kid] = {
+                "file": fn,
+                "title": title,
+                "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+                "expires": fields.get("expires", ""),
+                "provenance": fields.get("provenance", ""),
+            }
+    return out
+
+
+def _load_index(ctx, name, key):
+    doc = load_json(ledger_path(ctx, name))
+    if not isinstance(doc, dict) or not isinstance(doc.get(key), dict):
         return None
     return doc
 
 
-def save_state(ctx, state):
-    path = ledger_path(ctx, STATE_FILE)
+def _save_index(ctx, name, state):
+    path = ledger_path(ctx, name)
     _ensure_dir(os.path.dirname(path))
     with open(path, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2, sort_keys=True)
         f.write("\n")
+
+
+def load_state(ctx):
+    """读约束状态索引。文件不存在返回 None（首跑基线）。"""
+    return _load_index(ctx, STATE_FILE, "constraints")
+
+
+def save_state(ctx, state):
+    _save_index(ctx, STATE_FILE, state)
+
+
+def load_knowledge_state(ctx):
+    """读知识状态索引。文件不存在返回 None（首跑基线）。"""
+    return _load_index(ctx, KNOWLEDGE_STATE_FILE, "knowledge")
+
+
+def save_knowledge_state(ctx, state):
+    _save_index(ctx, KNOWLEDGE_STATE_FILE, state)
 
 
 def load_retirements(ctx):
@@ -225,14 +279,110 @@ def _enforce_counts(rep):
     return counts
 
 
+def _sync_knowledge(ctx, rep, now, retired_at, last_record):
+    """同步知识状态索引与变更记录；无退役记录的知识消失则阻断。
+
+    知识不计 enforce 次数（不度量读取），只记录状态与评估次数。
+    返回本次检测到的静默删除 ID 列表。
+    """
+    current = collect_knowledge(ctx)
+    state = load_knowledge_state(ctx)
+    baseline = state is None
+    prev = (state or {}).get("knowledge") or {}
+    newmap = {}
+
+    for kid, info in sorted(current.items()):
+        p = prev.get(kid) or {}
+        preserve = (not baseline) and p.get("status") == "active"
+        newmap[kid] = {
+            "file": info["file"],
+            "title": info["title"],
+            "sha256": info["sha256"],
+            "expires": info["expires"],
+            "first_seen": (p.get("first_seen")
+                           if preserve and p.get("first_seen") else now),
+            "last_evaluated": now,
+            "evaluation_count": (p.get("evaluation_count", 0)
+                                 if preserve else 0) + 1,
+            "status": "active",
+            "retired_at": None,
+        }
+
+    silent = []
+    for kid, p in sorted(prev.items()):
+        if kid in current:
+            continue
+        q = dict(p)
+        q["last_evaluated"] = now
+        if p.get("status") == "retired":
+            newmap[kid] = q
+            continue
+        if kid in retired_at:
+            q["status"] = "retired"
+            q["retired_at"] = retired_at[kid]
+            newmap[kid] = q
+            continue
+        q["status"] = "missing"
+        newmap[kid] = q
+        silent.append(kid)
+        rep.failed(
+            "[ledger] 知识 %s（%s）已从知识中消失，但 %s 中没有退役记录 —— "
+            "未走退役流程；请恢复知识，或执行 agentc retire %s"
+            % (kid, p.get("file", "?"), RETIRE_FILE, kid),
+            kid, "defect")
+
+    for kid, at in sorted(retired_at.items()):
+        if kid in newmap:
+            continue
+        rec = last_record.get(kid) or {}
+        newmap[kid] = {
+            "file": os.path.basename(rec.get("rule_file", "") or ""),
+            "title": "",
+            "sha256": rec.get("rule_sha256", ""),
+            "expires": "",
+            "first_seen": rec.get("at") or at,
+            "last_evaluated": now,
+            "evaluation_count": 0,
+            "status": "retired",
+            "retired_at": at,
+        }
+
+    save_knowledge_state(ctx, {
+        "schema": 1, "updated_at": now, "knowledge": newmap})
+
+    if not baseline:
+        for kid, info in sorted(current.items()):
+            p = prev.get(kid)
+            if p is not None and p.get("status") in ("active", "missing") \
+                    and p.get("sha256") == info["sha256"]:
+                continue
+            if p is None or p.get("status") == "retired":
+                change = "added"
+            elif p.get("status") == "missing":
+                change = "restored"
+            else:
+                change = "modified"
+            append_jsonl(ledger_path(ctx, KNOWLEDGE_CHANGES_FILE), {
+                "at": now,
+                "id": kid,
+                "change": change,
+                "sha256_before": (p or {}).get("sha256"),
+                "sha256_after": info["sha256"],
+                "expires": info["expires"],
+                "provenance": info["provenance"],
+            })
+    return silent
+
+
 def sync_after_check(ctx, rep, pending_cids=None, pending_plugins=None):
-    """把本次 check 结果记进台账；发现无退役记录的约束消失则阻断。
+    """把本次 check 结果记进台账；发现无退役记录的约束/知识消失则阻断。
 
     pending_cids / pending_plugins：本次自检未通过、需要持续挂起的对象；
     挂起期间哈希照常记录，但 pending 标志使下一次 check 仍会要求自检，
     不能靠“失败一次后再跑一次”绕过门禁。
 
-    返回 {"baseline": bool, "silent": [ids], "current": {...}}。
+    返回 {"baseline": bool, "silent": [ids], "silent_knowledge": [ids],
+          "current": {...}}。
     必须在汇总结论、写 check-report.json 之前调用，这样静默删除新增的
     阻断才会进入报告与退出码。
     """
@@ -246,11 +396,18 @@ def sync_after_check(ctx, rep, pending_cids=None, pending_plugins=None):
 
     retired_at = {}
     last_record = {}
+    knowledge_retired_at = {}
+    knowledge_last_record = {}
     for rec in load_retirements(ctx):
-        cid = rec.get("id")
-        if cid:
-            retired_at[cid] = rec.get("at") or now
-            last_record[cid] = rec
+        rec_id = rec.get("id")
+        if not rec_id:
+            continue
+        if rec.get("target") == "knowledge":
+            knowledge_retired_at[rec_id] = rec.get("at") or now
+            knowledge_last_record[rec_id] = rec
+        else:
+            retired_at[rec_id] = rec.get("at") or now
+            last_record[rec_id] = rec
 
     enforce_counts = _enforce_counts(rep)
     newmap = {}
@@ -362,6 +519,9 @@ def sync_after_check(ctx, rep, pending_cids=None, pending_plugins=None):
                 "provenance": info["fields"].get("provenance", ""),
             })
 
+    silent_knowledge = _sync_knowledge(
+        ctx, rep, now, knowledge_retired_at, knowledge_last_record)
+
     enforced_ids = sorted({f.get("constraint") for f in rep.findings
                            if f.get("kind") == "enforce" and f.get("constraint")})
     append_jsonl(ledger_path(ctx, HISTORY_FILE), {
@@ -371,4 +531,5 @@ def sync_after_check(ctx, rep, pending_cids=None, pending_plugins=None):
         "enforce": enforced_ids,
         "contract": CONTRACT_VERSION,
     })
-    return {"baseline": baseline, "silent": silent, "current": current}
+    return {"baseline": baseline, "silent": silent,
+            "silent_knowledge": silent_knowledge, "current": current}

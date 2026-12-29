@@ -3,6 +3,22 @@
 格式沿用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 未发布
+
+### 新增
+
+- **知识台账。** `check` 新增 `ledger/knowledge.json`（状态索引与评估次数）与
+  `ledger/knowledge-changes.jsonl`（新增/修改/恢复留痕）；已知知识条目消失但没有
+  `"target": "knowledge"` 退役记录时阻断（未走退役流程），首跑仅建基线。
+  与约束台账一样只记状态与变更，不度量知识读取次数。
+- **知识重复 ID 检测。** `check` 发现多条知识使用同一标识时告警（不阻断），
+  避免 ID 冲突静默发生（RL-20）。
+- **audit 的 CI / 定时模板。** 新增 `docs/audit-workflow.yml`（GitHub Actions，
+  每周定时 + 手动触发，有候选即失败并上传 `retirement-candidates.json`）；
+  AUDIT.md 补充接入说明。
+- eval 新增 RL-17～RL-20 覆盖知识状态索引、静默删除阻断、修改留痕与重复 ID 告警；
+  RL-15 补验退役后再次 `check` 不误报静默删除。
+
 ## 0.4.0 - 2026-12-29
 
 ### 新增

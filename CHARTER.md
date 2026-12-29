@@ -273,7 +273,7 @@ def run(ctx, options):
 退役动作由单一入口 `agentc retire <ID> --apply` 执行（流程见 `AUDIT.md`，
 实现依据见 `docs/retirement-loop.md`）：它必须完成删除规则、写退役记录、
 重投影加载点与终检；任一步失败就回滚。不得只删文档不验证，
-那会让门禁失去意义。`check` 会检测“约束消失但没有退役记录”的静默删除并阻断。
+那会让门禁失去意义。`check` 会检测“约束或知识消失但没有退役记录”的静默删除并阻断。
 
 **删除测试（`cli.py retest <ID>` / `agentc retire <ID>` 干跑）是退役判定的机械执行。**
 它在临时副本上摘掉约束，不改真源；判据是两条：
@@ -295,7 +295,9 @@ def run(ctx, options):
 
 **知识条目的 `expires` 过期在 `check` 中告警**，不再只出现在审计清单；
 过期知识可用 `agentc retire <ID|主题>` 退役并写入同一份退役记录
-（`"target": "knowledge"`）。
+（`"target": "knowledge"`）。知识台账（`ledger/knowledge.json`、
+`ledger/knowledge-changes.jsonl`）记录状态与变更，并对无退役记录的消失阻断；
+不度量知识读取次数（无法可靠观测）。
 
 **退役记录只追加、不可改写**（`ledger/retirements.jsonl`）：每条记录包含触发依据、
 人工确认人、删除前后计数、规则哈希与删除内容；`check` 每次向

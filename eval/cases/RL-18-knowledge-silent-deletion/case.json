@@ -1,0 +1,15 @@
+{
+  "id": "RL-18-knowledge-silent-deletion",
+  "desc": "手工删除知识但没有退役记录，check 必须阻断",
+  "steps": ["check", "drop-block:.agent-contract/knowledge/k.md#K-04", "check"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["未走退役流程"],
+    "report": {
+      "constraints": {"K-04": "fail"}
+    },
+    "files_contain": {
+      ".agent-contract/ledger/knowledge.json": "\"status\": \"missing\""
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "RL-20-knowledge-duplicate-id",
+  "desc": "知识条目重复使用同一 ID 时 check 告警",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["重复"],
+    "report": {
+      "fail": 0,
+      "warn": 1,
+      "constraints": {"K-06": "warn"}
+    }
+  }
+}

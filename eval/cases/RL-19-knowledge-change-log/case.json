@@ -1,0 +1,11 @@
+{
+  "id": "RL-19-knowledge-change-log",
+  "desc": "知识条目被修改后写入变更记录",
+  "steps": ["check", "tamper:.agent-contract/knowledge/k.md", "check"],
+  "expect": {
+    "exit": 0,
+    "files_contain": {
+      ".agent-contract/ledger/knowledge-changes.jsonl": "\"change\": \"modified\""
+    }
+  }
+}

@@ -1035,6 +1035,8 @@ def _run_retire(cid, cfg, apply, trigger, detail, approved_by, yes):
     snapshot_paths = [
         path,
         ledger.ledger_path(ctx, ledger.STATE_FILE),
+        ledger.ledger_path(ctx, ledger.KNOWLEDGE_STATE_FILE),
+        ledger.ledger_path(ctx, ledger.KNOWLEDGE_CHANGES_FILE),
         ledger.ledger_path(ctx, ledger.HISTORY_FILE),
         record_path,
         ledger.ledger_path(ctx, "check-report.json"),
@@ -1142,6 +1144,8 @@ def _run_retire_knowledge(cid, cfg, ctx, hit, apply, trigger, detail,
     snapshot_paths = [
         path,
         ledger.ledger_path(ctx, ledger.STATE_FILE),
+        ledger.ledger_path(ctx, ledger.KNOWLEDGE_STATE_FILE),
+        ledger.ledger_path(ctx, ledger.KNOWLEDGE_CHANGES_FILE),
         ledger.ledger_path(ctx, ledger.HISTORY_FILE),
         record_path,
         ledger.ledger_path(ctx, "check-report.json"),
@@ -1158,7 +1162,8 @@ def _run_retire_knowledge(cid, cfg, ctx, hit, apply, trigger, detail,
             with open(path, "w", encoding="utf-8") as f:
                 f.write(new_text)
         record = {
-            "id": cid,
+            # 与台账索引键一致：优先标题里的 ID，没有 ID 时用标题本身
+            "id": block_id(title) or title.strip(),
             "target": "knowledge",
             "at": ledger.now_iso(),
             "trigger": trigger,

@@ -39,6 +39,7 @@ def run(ctx, rep):
 
     total = 0
     bad = 0
+    seen = {}
     this_month = time.strftime("%Y-%m")
     for fn in files:
         text = read_text(os.path.join(kdir, fn))
@@ -50,6 +51,15 @@ def run(ctx, rep):
                 continue
             total += 1
             cid = block_id(title)
+            kid = cid or title.strip()
+            if kid in seen:
+                bad += 1
+                rep.warning(
+                    "[knowledge] %s / %s 的标识 %s 与 %s / %s 重复 —— "
+                    "每条知识应有唯一 ID" % (fn, title, kid,
+                                            seen[kid][0], seen[kid][1]), kid)
+            else:
+                seen[kid] = (fn, title)
             for e in validate(fields, schema):
                 bad += 1
                 rep.warning("[knowledge] %s / %s 字段不合规：%s" % (fn, title, e), cid)

@@ -1,0 +1,42 @@
+# 退役审计的定时 / 手动触发模板。
+# 复制到项目的 .github/workflows/audit.yml 即可；核心只有一条：
+#   agentc audit --fail-on-candidates
+# 有约束候选或过期知识候选时退出码为 1。
+name: contract-audit
+
+on:
+  schedule:
+    - cron: "0 1 * * 1"   # 每周一 09:00（北京时间）
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装 agentc（版本取自 project.json）
+        run: |
+          set -euo pipefail
+          V=$(sed -n 's/.*"contract_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+                .agent-contract/project.json | head -n1)
+          git clone --depth 1 https://github.com/ylyuanlu/agent-contract.git "$RUNNER_TEMP/agent-contract"
+          python "$RUNNER_TEMP/agent-contract/installer.py" --prefix "$HOME/.agent-contract" --no-path
+          AC_CONTRACT_VERSION=$V "$HOME/.agent-contract/bin/agentc" install "$V"
+
+      - name: 退役审计（有候选即失败）
+        run: |
+          set -euo pipefail
+          V=$(sed -n 's/.*"contract_version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+                .agent-contract/project.json | head -n1)
+          AC_CONTRACT_VERSION=$V "$HOME/.agent-contract/bin/agentc" audit --fail-on-candidates
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retirement-candidates
+          path: .agent-contract/ledger/retirement-candidates.json
