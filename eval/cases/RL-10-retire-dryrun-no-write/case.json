@@ -1,0 +1,11 @@
+{
+  "id": "RL-10-retire-dryrun-no-write",
+  "desc": "retire 默认干跑：不写任何文件、不改投影",
+  "steps": ["check", "retire RL-10"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["干跑", "未修改任何文件"],
+    "files_unchanged": [".agent-contract/rules/r.md"],
+    "files_absent": [".agent-contract/ledger/retirements.jsonl"]
+  }
+}

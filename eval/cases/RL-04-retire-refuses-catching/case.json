@@ -1,0 +1,11 @@
+{
+  "id": "RL-04-retire-refuses-catching",
+  "desc": "正在拦真实问题的约束，retire --apply 必须拒绝且不改文件",
+  "steps": ["retire RL-04 --apply --approved-by eval --yes --trigger human"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["拒绝退役", "退化"],
+    "files_unchanged": [".agent-contract/rules/r.md"],
+    "files_absent": [".agent-contract/ledger/retirements.jsonl"]
+  }
+}

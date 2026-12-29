@@ -1,0 +1,19 @@
+{
+  "id": "RL-12-restore-not-selftest",
+  "desc": "误删后原样恢复的存量机器约束，不算修改，不应触发 selftest 门禁",
+  "steps": [
+    "check",
+    "save:.agent-contract/rules/r.md",
+    "drop-block:.agent-contract/rules/r.md#RL-12",
+    "check",
+    "restore:.agent-contract/rules/r.md",
+    "check"
+  ],
+  "expect": {
+    "exit": 0,
+    "stdout_not_contains": ["[selftest]"],
+    "files_contain": {
+      ".agent-contract/rules/r.md": "## RL-12"
+    }
+  }
+}

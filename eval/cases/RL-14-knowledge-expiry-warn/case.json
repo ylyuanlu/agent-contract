@@ -1,0 +1,13 @@
+{
+  "id": "RL-14-knowledge-expiry-warn",
+  "desc": "知识 expires 过期必须在 check 告警（不再只在 audit 清单里）",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["已过期"],
+    "report": {
+      "fail": 0,
+      "warn": 1
+    }
+  }
+}

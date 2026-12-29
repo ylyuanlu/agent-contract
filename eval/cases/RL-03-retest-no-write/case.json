@@ -1,0 +1,11 @@
+{
+  "id": "RL-03-retest-no-write",
+  "desc": "retest 只读干跑：不改真源规则、不写退役记录",
+  "steps": ["check", "retest RL-03"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["退役候选"],
+    "files_unchanged": [".agent-contract/rules/r.md"],
+    "files_absent": [".agent-contract/ledger/retirements.jsonl"]
+  }
+}

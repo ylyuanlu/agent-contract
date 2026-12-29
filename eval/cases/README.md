@@ -34,7 +34,7 @@ cases/<case-id>/
 |---|---|
 | `id` | 用例标识 |
 | `desc` | 这个用例在验证什么 |
-| `steps` | 依次执行的 cli 子命令，如 `["extract", "project", "check"]`；也可写伪命令 `"tamper:<相对路径>"` 手工篡改文件、`"bom:<相对路径>"` 造带 BOM 的文件、`"via-symlink:<子命令>"` 经由软链入口调用 |
+| `steps` | 依次执行的 cli 子命令，如 `["extract", "project", "check"]`；也可写伪命令 `"tamper:<相对路径>"` 手工篡改文件、`"bom:<相对路径>"` 造带 BOM 的文件、`"drop-block:<相对路径>#<约束ID>"` 手工删掉一个规则块、`"save:<相对路径>"` / `"restore:<相对路径>"` 暂存并恢复文件、`"via-symlink:<子命令>"` 经由软链入口调用 |
 | `expect` | 期望结果 |
 | `files` | 额外要写的文件（相对项目根） |
 
@@ -45,6 +45,10 @@ cases/<case-id>/
   按 `utf-8` 读会把 BOM 留成 `\ufeff`：规则首行若是约束标题，标题识别失败，
   **整条约束从门禁里消失且不报错**。用例源码本身保持干净 UTF-8，
   由这个伪命令在跑之前加上 BOM——否则"带 BOM"就藏在夹具里，看不出在测什么。
+- `drop-block:<相对路径>#<约束ID>` —— 从规则文件里手工删掉指定 ID 的 `##` 块，
+  用于验证“静默删除检测”（没有退役记录就消失的约束必须被 `check` 阻断）。
+- `save:<相对路径>` / `restore:<相对路径>` —— 在同一次用例步骤中暂存/恢复文件，
+  用于构造“误删后原样恢复”的场景。
 - `via-symlink:<子命令>` —— 把 `cli.py` 软链到临时目录再从那里调用。安装后的
   `agentc` 是软链形态，这个伪命令锁住"入口必须用 `realpath` 解析自身"，
   否则会找不到 `check/` `core/`。
@@ -75,7 +79,8 @@ cases/<case-id>/
   },
   "files_present": [".trae/rules/x.md"],
   "files_absent": [".agent-contract/facts/x.json"],
-  "files_contain": {"AGENTS.md": "某段文本"}
+  "files_contain": {"AGENTS.md": "某段文本"},
+  "files_unchanged": [".agent-contract/rules/r.md"]  // 全程哈希不变（用于只读干跑）
 }
 ```
 

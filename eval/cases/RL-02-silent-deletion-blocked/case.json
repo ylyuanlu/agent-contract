@@ -1,0 +1,12 @@
+{
+  "id": "RL-02-silent-deletion-blocked",
+  "desc": "手工删除约束但没有退役记录，check 必须阻断",
+  "steps": ["check", "drop-block:.agent-contract/rules/r.md#RL-02", "check"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["未走退役流程"],
+    "report": {
+      "constraints": {"RL-02": "fail"}
+    }
+  }
+}

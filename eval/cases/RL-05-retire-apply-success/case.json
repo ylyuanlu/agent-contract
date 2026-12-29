@@ -1,0 +1,17 @@
+{
+  "id": "RL-05-retire-apply-success",
+  "desc": "retire --apply 成功：删除规则、写退役记录、重投影、终检通过、状态变 retired",
+  "steps": [
+    "check",
+    "retire RL-05 --apply --approved-by eval --yes --trigger no_enforce_2q --detail test"
+  ],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["退役完成", "RL-05"],
+    "files_absent": [".agent-contract/rules/r.md"],
+    "files_contain": {
+      ".agent-contract/ledger/retirements.jsonl": "\"id\": \"RL-05\"",
+      ".agent-contract/ledger/constraints.json": "\"status\": \"retired\""
+    }
+  }
+}

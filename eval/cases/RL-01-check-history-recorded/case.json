@@ -1,0 +1,16 @@
+{
+  "id": "RL-01-check-history-recorded",
+  "desc": "check 追加 check-history.jsonl，并更新 constraints.json 的评估计数",
+  "steps": ["check", "check"],
+  "expect": {
+    "exit": 0,
+    "files_present": [
+      ".agent-contract/ledger/check-history.jsonl",
+      ".agent-contract/ledger/constraints.json"
+    ],
+    "files_contain": {
+      ".agent-contract/ledger/constraints.json": "\"evaluation_count\": 2",
+      ".agent-contract/ledger/check-history.jsonl": "\"contract\""
+    }
+  }
+}

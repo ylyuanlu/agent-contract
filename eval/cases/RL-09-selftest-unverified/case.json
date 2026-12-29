@@ -1,0 +1,12 @@
+{
+  "id": "RL-09-selftest-unverified",
+  "desc": "缺负样例且未说明原因 selftest 失败；声明 NO_SELFTEST 记录为未验证并进入 audit",
+  "steps": ["audit", "selftest"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["失败", "未验证", "RL-09", "RL-91"],
+    "files_contain": {
+      ".agent-contract/ledger/retirement-candidates.json": "enforcer_unverified"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "RL-07-audit-candidates",
+  "desc": "audit 识两季零命中候选；未满两季不列；无评估记录标数据不足",
+  "steps": ["audit"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["RL-70", "no_enforce_2q", "数据不足", "RL-72"],
+    "stdout_not_contains": ["RL-71"],
+    "files_contain": {
+      ".agent-contract/ledger/retirement-candidates.json": "\"RL-70\""
+    }
+  },
+  "files": {
+    ".agent-contract/ledger/constraints.json": "{\n  \"schema\": 1,\n  \"updated_at\": \"2026-12-29T00:00:00Z\",\n  \"constraints\": {\n    \"RL-70\": {\n      \"file\": \"r.md\",\n      \"title\": \"RL-70 两季零命中\",\n      \"sha256\": \"x\",\n      \"enforcer\": \"人工\",\n      \"first_seen\": \"2025-01-01T00:00:00Z\",\n      \"last_evaluated\": \"2026-12-01T00:00:00Z\",\n      \"evaluation_count\": 5,\n      \"enforce_total\": 0,\n      \"last_enforce_at\": null,\n      \"status\": \"active\",\n      \"retired_at\": null\n    },\n    \"RL-71\": {\n      \"file\": \"r.md\",\n      \"title\": \"RL-71 未满两季\",\n      \"sha256\": \"x\",\n      \"enforcer\": \"人工\",\n      \"first_seen\": \"2026-12-01T00:00:00Z\",\n      \"last_evaluated\": \"2026-12-01T00:00:00Z\",\n      \"evaluation_count\": 5,\n      \"enforce_total\": 0,\n      \"last_enforce_at\": null,\n      \"status\": \"active\",\n      \"retired_at\": null\n    },\n    \"RL-72\": {\n      \"file\": \"r.md\",\n      \"title\": \"RL-72 无评估记录\",\n      \"sha256\": \"x\",\n      \"enforcer\": \"人工\",\n      \"first_seen\": \"2025-01-01T00:00:00Z\",\n      \"last_evaluated\": \"2025-01-01T00:00:00Z\",\n      \"evaluation_count\": 0,\n      \"enforce_total\": 0,\n      \"last_enforce_at\": null,\n      \"status\": \"active\",\n      \"retired_at\": null\n    }\n  }\n}\n"
+  }
+}

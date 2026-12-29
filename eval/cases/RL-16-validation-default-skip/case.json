@@ -1,0 +1,12 @@
+{
+  "id": "RL-16-validation-default-skip",
+  "desc": "validation 默认跳过（避免每次 check 编译）；显式 --validate 才运行",
+  "steps": ["check"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["默认跳过"],
+    "report": {
+      "fail": 0
+    }
+  }
+}

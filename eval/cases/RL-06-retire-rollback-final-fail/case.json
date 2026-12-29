@@ -1,0 +1,17 @@
+{
+  "id": "RL-06-retire-rollback-final-fail",
+  "desc": "终检失败时事务回滚：规则、台账、插件与加载点恢复原状",
+  "steps": [
+    "check",
+    "retire RL-06 --apply --approved-by eval --yes --trigger human"
+  ],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["回滚"],
+    "files_absent": [".agent-contract/ledger/retirements.jsonl"],
+    "files_contain": {
+      ".agent-contract/rules/r.md": "## RL-06",
+      ".agent-contract/ledger/constraints.json": "\"status\": \"active\""
+    }
+  }
+}

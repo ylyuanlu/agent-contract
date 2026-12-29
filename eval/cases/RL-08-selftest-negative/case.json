@@ -1,0 +1,9 @@
+{
+  "id": "RL-08-selftest-negative",
+  "desc": "selftest：有负样例且插件会报 fail 的通过；空壳插件永远 ok 判失败",
+  "steps": ["selftest"],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["RL-08", "RL-81", "通过", "失败"]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "RL-11-selftest-plugin-change",
+  "desc": "插件内容变化必须触发负样例自检，且未修复前持续阻断（不能跑一次绕过）",
+  "steps": [
+    "check",
+    "tamper:.agent-contract/checks/scanner.py",
+    "check",
+    "check"
+  ],
+  "expect": {
+    "exit": 1,
+    "stdout_contains": ["[selftest]"],
+    "report": {
+      "constraints": {"RL-11": "fail"}
+    }
+  }
+}

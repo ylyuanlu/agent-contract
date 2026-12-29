@@ -11,6 +11,7 @@
 """
 
 import os
+import time
 
 from core.context import (STRUCTURAL_TITLES, block_id, content_files, iter_blocks,
                           parse_fields, read_text)
@@ -38,6 +39,7 @@ def run(ctx, rep):
 
     total = 0
     bad = 0
+    this_month = time.strftime("%Y-%m")
     for fn in files:
         text = read_text(os.path.join(kdir, fn))
         for title, body in iter_blocks(text):
@@ -53,6 +55,10 @@ def run(ctx, rep):
                 rep.warning("[knowledge] %s / %s 字段不合规：%s" % (fn, title, e), cid)
             for hint in check_order(fields, schema):
                 rep.warning("[knowledge] %s / %s %s" % (fn, title, hint), cid)
+            exp = fields.get("expires")
+            if exp and exp < this_month:
+                rep.warning("[knowledge] %s / %s 已过期（%s）—— 复核后更新 expires，"
+                            "或用 agentc retire 退役并留记录" % (fn, title, exp), cid)
 
     if total and not bad:
         rep.passed("[knowledge] %d 条知识全部合规" % total)

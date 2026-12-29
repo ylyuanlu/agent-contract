@@ -99,7 +99,7 @@
   },
 
   "validation": {
-    "_note": "填项目自己的验证命令：{name, run, cwd, expect_exit}。留空则验收门禁跳过并说明。",
+    "_note": "填项目自己的验证命令：{name, run, cwd, expect_exit}。留空则跳过；非空也要显式 agentc check --validate 才运行（默认不跑，避免每次检查都编译）。",
     "evidence_dir": "ledger/evidence",
     "timeout": 600,
     "commands": []

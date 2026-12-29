@@ -32,6 +32,7 @@ CASES_DIR = os.path.join(ROOT, "eval", "cases")
 sys.path.insert(0, ROOT)
 
 import console  # noqa: E402  路径要在 sys.path 设好之后才能 import
+from core.context import block_id, block_spans  # noqa: E402
 
 # 输出切到 UTF-8：stdout 是管道时 Python 按 locale 编码，中文会崩
 console.enable_utf8_output()
@@ -119,7 +120,40 @@ def run_steps(root, steps):
         "via-cp1252:<子命令>"  在非 UTF-8 的 locale 下调用
     """
     out = []
+    saved = {}
     for step in steps:
+        if isinstance(step, str) and step.startswith("save:"):
+            rel = step[len("save:"):]
+            path = os.path.join(root, rel)
+            with open(path, encoding="utf-8-sig") as f:
+                saved[rel] = f.read()
+            out.append((0, "saved %s" % rel))
+            continue
+        if isinstance(step, str) and step.startswith("restore:"):
+            rel = step[len("restore:"):]
+            path = os.path.join(root, rel)
+            if rel in saved:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(saved[rel])
+                out.append((0, "restored %s" % rel))
+            else:
+                out.append((1, "no saved content for %s" % rel))
+            continue
+        if isinstance(step, str) and step.startswith("drop-block:"):
+            spec = step[len("drop-block:"):]
+            rel, _, cid = spec.partition("#")
+            path = os.path.join(root, rel)
+            with open(path, encoding="utf-8-sig") as f:
+                text = f.read()
+            new_text = text
+            for title, start, end in block_spans(text):
+                if block_id(title) == cid:
+                    new_text = text[:start] + text[end:]
+                    break
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(new_text)
+            out.append((0, "dropped block %s from %s" % (cid, rel)))
+            continue
         if isinstance(step, str) and step.startswith("tamper:"):
             rel = step[len("tamper:"):]
             path = os.path.join(root, rel)
@@ -209,7 +243,16 @@ def _worst_level(report, cid):
     return found
 
 
-def check_expect(case, steps_out, root):
+def _file_digest(path):
+    import hashlib
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def check_expect(case, steps_out, root, before_digests=None):
     """核对期望。返回失败原因列表，空表示通过。"""
     exp = case.get("expect") or {}
     errs = []
@@ -273,6 +316,13 @@ def check_expect(case, steps_out, root):
         if os.path.exists(os.path.join(root, rel)):
             errs.append("文件不应存在：%s" % rel)
 
+    for rel in exp.get("files_unchanged", []):
+        p = os.path.join(root, rel)
+        now = _file_digest(p)
+        before = (before_digests or {}).get(rel)
+        if now != before:
+            errs.append("文件不应被修改：%s" % rel)
+
     for rel, needle in (exp.get("files_contain") or {}).items():
         p = os.path.join(root, rel)
         if not os.path.isfile(p):
@@ -320,12 +370,16 @@ def run_case(cid, verbose=False):
     workdir = tempfile.mkdtemp(prefix="aceval-")
     try:
         root, _layer = build_project(cid, case, workdir)
+        before_digests = {
+            rel: _file_digest(os.path.join(root, rel))
+            for rel in ((case.get("expect") or {}).get("files_unchanged") or [])
+        }
         steps_out = run_steps(root, case.get("steps") or ["check"])
         last_code = steps_out[-1][0] if steps_out else 0
         if last_code == SKIP:
             reason = steps_out[-1][1] if steps_out else ""
             return "skip", [reason]
-        errs = check_expect(case, steps_out, root)
+        errs = check_expect(case, steps_out, root, before_digests=before_digests)
         if verbose and errs:
             print("---- 步骤输出 ----")
             for i, (code, out) in enumerate(steps_out):

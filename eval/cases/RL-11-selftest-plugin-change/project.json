@@ -1,0 +1,12 @@
+{
+  "name": "RL-11",
+  "contract_version": "0.3.2",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": [],
+  "adapters": [],
+  "checks": [{"name": "scanner", "module": "checks/scanner.py", "options": {}}]
+}

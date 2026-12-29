@@ -1,0 +1,23 @@
+{
+  "name": "RL-09",
+  "contract_version": "0.3.2",
+  "root": "..",
+  "facts_dir": "facts",
+  "rules_dir": "rules",
+  "knowledge_dir": "knowledge",
+  "ledger_dir": "ledger",
+  "rule_files_skip": [],
+  "adapters": [],
+  "checks": [
+    {
+      "name": "no_neg",
+      "module": "checks/no_neg.py",
+      "options": {}
+    },
+    {
+      "name": "declared",
+      "module": "checks/declared.py",
+      "options": {}
+    }
+  ]
+}

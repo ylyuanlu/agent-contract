@@ -1,0 +1,13 @@
+{
+  "id": "RL-15-knowledge-retire",
+  "desc": "过期知识可以经 retire 退役并写入退役记录",
+  "steps": ["retire K-02 --apply --approved-by eval --yes --trigger human --detail expired"],
+  "expect": {
+    "exit": 0,
+    "stdout_contains": ["退役完成", "K-02"],
+    "files_absent": [".agent-contract/knowledge/k.md"],
+    "files_contain": {
+      ".agent-contract/ledger/retirements.jsonl": "\"target\": \"knowledge\""
+    }
+  }
+}

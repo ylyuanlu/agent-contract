@@ -33,6 +33,13 @@ ENFORCES = []
 # 约束的 enforcer 字段写了本插件，ENFORCES 里也必须有这条约束的 ID；
 # 反过来，ENFORCES 里的 ID 在项目层必须真实存在。
 # 写错任何一边，门禁都会阻断——因为那意味着"约束声称有人管，实际没人管"。
+#
+# 物理执行要能证明：让插件负责真实约束时，请提供负样例（agentc selftest 会跑）：
+#   SELFTEST = {"negative": "checks/fixtures/bad",  # 相对项目层配置目录（project.json 所在目录）
+#               "positive": "checks/fixtures/good", # 可选：合规基线
+#               "constraint": "ARCH-01"}            # 多约束插件必须指定
+# 暂时无法提供时显式声明原因，否则 selftest 会判失败：
+#   NO_SELFTEST = "原因"
 
 
 def run(ctx, options):
