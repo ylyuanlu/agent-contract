@@ -10,6 +10,9 @@
     "exit": 1,
     "report": {
       "fail": 1
+    },
+    "files_contain": {
+      ".agent-contract/facts/demo-counters.json": "手改的内容"
     }
   }
 }

@@ -10,6 +10,7 @@
 
 用法：
     python core/extract.py <project.json>
+    python core/extract.py <project.json> --out <目录>   # 写到指定目录（漂移比对用，不触碰事实层）
 """
 
 import importlib
@@ -207,6 +208,12 @@ def main():
     ctx_cfg = build_context(sys.argv[1])
     project_root = ctx_cfg["project_root"]
     facts_dir = ctx_cfg["facts_dir"]
+    # 只读比对：把重算结果写到临时目录，check 不再写回事实层
+    out_override = None
+    if len(sys.argv) >= 4 and sys.argv[2] == "--out":
+        out_override = os.path.abspath(sys.argv[3])
+        os.makedirs(out_override, exist_ok=True)
+        facts_dir = out_override
 
     extractors = load_extractors()
     extractors.update(load_project_extractors(ctx_cfg))
@@ -275,6 +282,8 @@ def main():
             print("  - %s" % f)
         return 1
 
+    if out_override:
+        return 0
     orphans = _clean_orphans(facts_dir, written)
     if orphans:
         print()

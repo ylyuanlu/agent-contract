@@ -13,8 +13,10 @@ facts/ 里还有别的东西——比对台账、受保护基线、投影清单�
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 from core.context import load_facts, read_text
 
@@ -52,21 +54,24 @@ def run(ctx, rep):
         return
     facts_dir = ctx["facts_dir"]
     before = _snapshot(facts_dir)
+    tmp = tempfile.mkdtemp(prefix="ac-drift-")
+    try:
+        # 固定按 UTF-8 解码：不用 text=True 的默认行为（走系统 locale），
+        # 否则 Windows 的非 UTF-8 locale 下解不出中文输出，会抛
+        # UnicodeDecodeError——漂移检查直接崩在读结果这一步。
+        r = subprocess.run([sys.executable, EXTRACT, ctx["config_path"], "--out", tmp],
+                           capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+        if r.returncode != 0:
+            rep.failed("[drift] 抽取器执行失败：%s"
+                       % (r.stderr.strip() or r.stdout.strip())[:400])
+            return
+        after = _snapshot(tmp)
+        # 后续检查（evidence/contract）必须用重抽后的事实，不能再用 build_context 时的旧快照
+        ctx["facts"] = load_facts(tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
-    # 固定按 UTF-8 解码：不用 text=True 的默认行为（走系统 locale），
-    # 否则 Windows 的非 UTF-8 locale 下解不出中文输出，会抛
-    # UnicodeDecodeError——漂移检查直接崩在读结果这一步。
-    r = subprocess.run([sys.executable, EXTRACT, ctx["config_path"]],
-                       capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
-    if r.returncode != 0:
-        rep.failed("[drift] 抽取器执行失败：%s"
-                   % (r.stderr.strip() or r.stdout.strip())[:400])
-        return
-
-    after = _snapshot(facts_dir)
-    # 后续检查（evidence/contract）必须用重抽后的事实，不能再用 build_context 时的旧快照
-    ctx["facts"] = load_facts(facts_dir)
     drift = []
     for fn in sorted(set(before) | set(after)):
         if fn not in before:
