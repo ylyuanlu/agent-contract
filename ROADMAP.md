@@ -223,7 +223,7 @@
 
 ### 欠账 I：退役闭环未成形
 
-- **现状**：机制已实现，尚待真实项目验收。已完成：
+- **现状**：机制已实现，并已在真实项目中完成一次完整退役验收（2026-12-29）。已完成：
   - `check` 追加 `ledger/check-history.jsonl`、维护 `ledger/constraints.json`，
     并检测“约束消失但无退役记录”的静默删除（阻断）；
   - `agentc audit` 输出结构化退役候选 `ledger/retirement-candidates.json`；
@@ -238,9 +238,7 @@
     新增/修改/恢复及 provenance；
   - `check` 对过期知识告警；知识可经 `retire` 退役并留记录；
   - eval 用例 RL-01～RL-16 覆盖。
-- **仍欠什么**：真实项目中至少完成一次经 `agentc retire` 的完整退役
-  （候选 → 删除测试 → 人工确认 → 记录 → 重投影 → 终检），并据此确认无误报；
-  在此之前文档不得声称“退役闭环已验证”，版本号待验收后按语义化版本升 minor。
+- **仍欠什么**：版本号待发布时按语义化版本升 minor（验收记录与命令输出保留在项目侧台账）。
 - **设计依据**：[docs/retirement-loop.md](docs/retirement-loop.md)
   （数据模型、命令契约、硬不变量、迁移与 eval 用例清单）。
 

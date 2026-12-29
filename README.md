@@ -12,7 +12,7 @@
 
 > **状态**：契约层自身完整，已在真实项目中验证。`facts` 格式与检查报告可能随小版本变化，
 > 升级前按[升级与回滚](docs/versioning.md#升级与回滚)逐个项目确认。详见 [ROADMAP.md](ROADMAP.md)「已经做完的」。
-> 退役闭环机制已实现并通过 eval，尚待真实项目完成一次退役验收（见 ROADMAP 欠账 I）。
+> 退役闭环机制已实现并通过 eval，已在真实项目中完成一次完整退役验收（见 ROADMAP 欠账 I）；版本号待发布升 minor。
 
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
 > 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)；
