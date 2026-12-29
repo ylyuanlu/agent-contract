@@ -5,6 +5,8 @@
 > “退役闭环已验证”，版本号待验收后按语义化版本升 minor。
 > 判据来源仍是 [CHARTER.md](../CHARTER.md) §4，审计流程见 [AUDIT.md](../AUDIT.md)；
 > 本文既是设计依据，也记录实现时的最终口径（与初稿的差异见各节）。
+> 退役闭环之后继续补闭环治理的原始方案与剩余项见
+> [docs/closed-loop-plan.md](closed-loop-plan.md)。
 
 ## 1. 现状与缺口
 

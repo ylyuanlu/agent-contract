@@ -16,7 +16,9 @@
 
 > 判据与格式的唯一来源是 [CHARTER.md](CHARTER.md)。本文件只讲怎么用。
 > 后续路线与已知欠账见 [ROADMAP.md](ROADMAP.md)；为什么这样选见 [DECISIONS.md](DECISIONS.md)；
-> 退役闭环的设计与实现口径见 [docs/retirement-loop.md](docs/retirement-loop.md)。
+> 退役闭环的设计与实现口径见 [docs/retirement-loop.md](docs/retirement-loop.md)；
+> 后续闭环治理的原始方案、完成状态与剩余项见
+> [docs/closed-loop-plan.md](docs/closed-loop-plan.md)。
 
 **下文命令一律写作 `agentc <子命令>`**——装好之后它在 PATH 上。
 没装的话，**项目命令**（`init` `extract` `check` `project` `query` `audit` `retest` `selftest` `retire` `protect` `selfcheck`）
